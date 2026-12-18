@@ -16,6 +16,10 @@ PROBE_MIN_SECONDS = 30
 NEW_QUESTION_MIN_SECONDS = 45
 
 CLOSING = "That's all my questions. Thank you for your time. The hiring team will review your answers."
+# Varied but neutral: they acknowledge an answer without judging it, and the same line repeated three
+# times is what makes an interviewer sound like a machine. Fixed per position, so audio can be prepared.
+TRANSITIONS = ("Thank you. Next question.", "Thanks. Moving on.", "Alright, here's the next one.")
+LAST_TRANSITION = "Thanks. And the last question."
 
 
 def opening(script: Script) -> Decision:
@@ -30,11 +34,13 @@ def opening(script: Script) -> Decision:
 
 def scripted_lines(script: Script) -> list[str]:
     """Every fixed line after the opening, in the order a call can need them."""
-    return [_next_question_line(question.text) for question in script.questions[1:]] + [CLOSING]
+    return [_next_question_line(script, index) for index in range(1, len(script.questions))] + [CLOSING]
 
 
-def _next_question_line(question: str) -> str:
-    return f"Thank you. Next question. {question}"
+def _next_question_line(script: Script, index: int) -> str:
+    last = index == len(script.questions) - 1
+    lead = LAST_TRANSITION if last else TRANSITIONS[(index - 1) % len(TRANSITIONS)]
+    return f"{lead} {script.questions[index].text}"
 
 
 def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_seconds: float) -> Decision:
@@ -59,7 +65,7 @@ def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_se
             index = progress.question_index + 1
             question = script.questions[index].text
             progress = Progress(question_index=index, last_asked=question)
-            return Decision(action, _next_question_line(question), progress, overridden)
+            return Decision(action, _next_question_line(script, index), progress, overridden)
         case Action.END:
             return Decision(action, CLOSING, progress, overridden)
 

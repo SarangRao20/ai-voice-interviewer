@@ -6,7 +6,7 @@ import styles from "./interview.module.css";
 interface Props {
   token: string;
   role: PublicRole;
-  onConsent: (interviewId: string) => void;
+  onConsent: (interviewId: string, name: string) => void;
 }
 
 export function ConsentStep({ token, role, onConsent }: Props) {
@@ -23,7 +23,7 @@ export function ConsentStep({ token, role, onConsent }: Props) {
         candidate_name: name,
         consent: true,
       });
-      onConsent(started.interview_id);
+      onConsent(started.interview_id, String(name ?? ""));
     } catch (failure) {
       setError((failure as Error).message);
       setBusy(false);

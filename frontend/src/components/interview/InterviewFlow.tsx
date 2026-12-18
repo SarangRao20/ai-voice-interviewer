@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMicrophone } from "@/hooks/useMicrophone";
-import { openInterviewCall } from "@/lib/interviewCall";
+import { openInterviewCall, type Caption } from "@/lib/interviewCall";
 import type { InterviewStatus, PublicRole } from "@/lib/types";
 import { ConsentStep } from "./ConsentStep";
 import { InterviewRoom } from "./InterviewRoom";
@@ -22,7 +22,10 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
   const [status, setStatus] = useState<InterviewStatus>("connecting");
   const [question, setQuestion] = useState("");
   const [progress, setProgress] = useState("");
-  const [caption, setCaption] = useState("");
+  const [caption, setCaption] = useState<Caption | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [candidate, setCandidate] = useState("");
+  const voiceLevel = useCallback(() => call.current?.outputLevel() ?? 0, []);
   const [error, setError] = useState("");
   useEffect(() => () => call.current?.close(), []);
 
@@ -47,6 +50,7 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
         setStep("done");
       } else {
         setInterviewId(id);
+        setCandidate(sessionStorage.getItem(`${storageKey}:name`) ?? "");
         setStep("mic-check");
       }
     }
@@ -59,14 +63,19 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
     return () => controller.abort();
   }, [storageKey, token]);
 
-  function consented(interviewId: string) {
+  function consented(interviewId: string, name: string) {
     sessionStorage.setItem(storageKey, interviewId);
+    sessionStorage.setItem(`${storageKey}:name`, name);
+    setCandidate(name);
     setInterviewId(interviewId);
     setStep("mic-check");
   }
 
   function finish(reason = "") {
-    if (!reason) sessionStorage.removeItem(storageKey);
+    if (!reason) {
+      sessionStorage.removeItem(storageKey);
+      sessionStorage.removeItem(`${storageKey}:name`);
+    }
     microphone.stop();
     setError(reason);
     setStep("done");
@@ -104,12 +113,19 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
     return (
       <InterviewRoom
         role={role}
+        candidate={candidate}
         seconds={seconds}
-        level={microphone.level}
+        micLevel={microphone.level}
+        voiceLevel={voiceLevel}
         status={status}
         question={question}
         progress={progress}
         caption={caption}
+        muted={muted}
+        onMute={(value) => {
+          setMuted(value);
+          call.current?.setMuted(value);
+        }}
         onEnd={end}
       />
     );

@@ -88,3 +88,8 @@ def test_scripted_lines_are_what_the_engine_says(script, start):
             break
         progress = decision.progress
     assert spoken == scripted_lines(script)
+
+
+def test_last_question_is_announced_as_the_last(script, start):
+    decision = next_move(script, start, Proposal(action=Action.NEXT_QUESTION), EARLY)
+    assert decision.say.startswith("Thanks. And the last question.")  # the fixture has two questions

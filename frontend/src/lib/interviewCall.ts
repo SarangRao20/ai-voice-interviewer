@@ -9,11 +9,16 @@ type CallEvent =
   | { type: "interrupt"; reply_id: number }
   | { type: "reply_end" | "ended" };
 
+export interface Caption {
+  speaker: "interviewer" | "candidate";
+  text: string;
+}
+
 interface CallView {
   status(value: InterviewStatus): void;
   clock(seconds: number): void;
   question(text: string, index: number, total: number): void;
-  caption(text: string): void;
+  caption(caption: Caption): void;
   finish(error?: string): void;
 }
 
@@ -34,6 +39,12 @@ export function openInterviewCall(
   const playing = new Set<AudioBufferSourceNode>();
   const volume = context.createGain();
   volume.connect(context.destination);
+  // Measures what the candidate hears, so the interviewer on screen moves with its own voice.
+  const output = context.createAnalyser();
+  output.fftSize = 512;
+  volume.connect(output);
+  const outputSamples = new Float32Array(output.fftSize);
+  let muted = false;
   let loudFrames = 0;
   let quietFrames = 0;
   let ducked = false;
@@ -67,6 +78,7 @@ export function openInterviewCall(
     microphone.disconnect(capture);
     stopPlayback();
     volume.disconnect();
+    output.disconnect();
     socket.close();
   }
 
@@ -107,6 +119,8 @@ export function openInterviewCall(
   capture.port.onmessage = ({ data }) => {
     if (!ready || ended || status === "ending" || socket.readyState !== WebSocket.OPEN) return;
     if (socket.bufferedAmount > 64000) return finish("The connection is too slow for live audio.");
+    // Muted: keep the stream running in real time, with silence, so recognition stays in step.
+    if (muted) return socket.send(new ArrayBuffer((data as ArrayBuffer).byteLength));
     // Two voiced microphone frames lower the interviewer locally while STT confirms barge-in.
     // A transient sound can only lower volume; it cannot discard words or change the transcript.
     if (playing.size || ducked) {
@@ -145,12 +159,16 @@ export function openInterviewCall(
         view.question(event.text, event.index + 1, event.total);
         break;
       case "caption":
+        view.caption({ speaker: "candidate", text: event.text });
+        break;
       case "reply_start":
-        view.caption(event.text);
+        // Short acknowledgements ("Okay.") arrive without text: heard, not captioned.
+        if (event.text) view.caption({ speaker: "interviewer", text: event.text });
         break;
       case "status":
         status = event.status;
-        if (status !== "listening" || !playing.size) view.status(status);
+        // While audio already sent is still playing, the interviewer is still speaking on screen.
+        if (status === "speaking" || !playing.size) view.status(status);
         break;
       case "interrupt":
         interrupted = event.reply_id;
@@ -171,6 +189,16 @@ export function openInterviewCall(
 
   return {
     close,
+    /** Loudness of the interviewer's voice right now, 0 to 1. */
+    outputLevel() {
+      output.getFloatTimeDomainData(outputSamples);
+      let power = 0;
+      for (const sample of outputSamples) power += sample * sample;
+      return Math.min(Math.sqrt(power / outputSamples.length) * 5, 1);
+    },
+    setMuted(value: boolean) {
+      muted = value;
+    },
     end() {
       if (socket.readyState !== WebSocket.OPEN) return finish("You left before the call connected.");
       status = "ending";

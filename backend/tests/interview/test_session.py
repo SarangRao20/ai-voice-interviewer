@@ -338,3 +338,59 @@ async def test_turn_stays_open_while_newer_speech_awaits_its_transcript(script, 
     assert outbox.events[outbox.types().index("caption")]["text"] == (
         "The server read the role from the database. So a revoked role stopped working."
     )
+
+
+class Slow(Proposer):
+    async def propose(self, *args):
+        await asyncio.sleep(0.1)
+        return await super().propose(*args)
+
+
+async def test_slow_decision_is_filled_with_a_neutral_acknowledgement(script, outbox):
+    speaker = Speaker()
+    session = InterviewSession(
+        script, Slow(NEXT), speaker, outbox, turn_wait=lambda _: MERGE, filler_after=0.02
+    )
+    await session.start()
+    session.on_transcript("An answer.")
+    await outbox.wait_for("reply_end", 3)
+    assert speaker.spoken[1] == "Okay."
+    assert speaker.spoken[2].endswith(script.questions[1].text)
+    # The acknowledgement is heard but not captioned, and is not part of the transcript.
+    starts = [event for event in outbox.events if event["type"] == "reply_start"]
+    assert starts[1]["text"] == ""
+    assert "Okay." not in [turn.text for turn in session.turns]
+
+
+async def test_fast_decision_needs_no_filler(script, outbox):
+    speaker = Speaker()
+    session = InterviewSession(
+        script, Proposer(NEXT), speaker, outbox, turn_wait=lambda _: MERGE, filler_after=0.5
+    )
+    await session.start()
+    session.on_transcript("An answer.")
+    await outbox.wait_for("reply_end", 2)
+    assert len(speaker.spoken) == 2
+
+
+async def test_silence_brings_a_nudge_then_one_more_then_none(script, outbox):
+    nudges = ((0.03, "Take your time."), (0.03, "Whenever you're ready."))
+    speaker = Speaker()
+    session = InterviewSession(script, Proposer(), speaker, outbox, turn_wait=lambda _: MERGE, nudges=nudges)
+    await session.start()
+    await outbox.wait_for("reply_end", 3)
+    await asyncio.sleep(0.15)
+    assert speaker.spoken[1:] == ["Take your time.", "Whenever you're ready."]
+    assert [turn.text for turn in session.turns][-2:] == ["Take your time.", "Whenever you're ready."]
+    await session.close()
+
+
+async def test_speaking_cancels_the_nudge(script, outbox):
+    nudges = ((0.05, "Take your time."),)
+    speaker = Speaker()
+    session = InterviewSession(script, Proposer(), speaker, outbox, turn_wait=lambda _: 10, nudges=nudges)
+    await session.start()
+    await session.on_speech_start()
+    await asyncio.sleep(0.12)
+    assert "Take your time." not in speaker.spoken
+    await session.close()

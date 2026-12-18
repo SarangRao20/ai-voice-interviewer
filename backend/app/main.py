@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from redis.asyncio import Redis
 
 from app.auth.router import router as auth_router
@@ -20,6 +20,7 @@ async def lifespan(app: FastAPI):
     app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
     app.state.agent = InterviewAgent(settings.agent_model, settings.agent_timeout_seconds)
     app.state.providers = gnani_providers(settings)
+    app.state.live_calls = 0
     yield
     await app.state.redis.aclose()
     await app.state.pool.close()
@@ -34,5 +35,5 @@ app.include_router(review_router)
 
 
 @app.get("/api/health")
-async def health():
-    return {"status": "ok"}
+async def health(request: Request):
+    return {"status": "ok", "live_calls": request.app.state.live_calls}

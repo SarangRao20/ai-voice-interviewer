@@ -32,6 +32,22 @@ STILL_SPEAKING_RECHECK_SECONDS = 0.25
 # A speech start with no transcript after this long (noise, a lost event) stops holding the turn open.
 UNTRANSCRIBED_SPEECH_LIMIT_SECONDS = 30
 
+# If the next move is not decided this soon after the turn ends, a short acknowledgement fills the gap,
+# the way a person says "okay" while gathering their thoughts. Neutral words only: nothing that grades.
+FILLER_AFTER_SECONDS = 0.4
+FILLERS = ("Okay.", "Right.", "I see.")
+# Said after this much silence once the interviewer has finished speaking, at most once each per question.
+# The second comes before Gnani closes a recognition session after 60 s without speech.
+NUDGES = (
+    (12, "Take your time. Would you like me to repeat the question?"),
+    (25, "Whenever you're ready. If you'd rather skip this one, just say so."),
+)
+
+
+def fixed_lines() -> list[str]:
+    """Lines this module may speak, so their audio can be prepared before the call needs it."""
+    return [*FILLERS, *(text for _, text in NUDGES)]
+
 
 class Outbox(Protocol):
     async def event(self, payload: dict) -> None: ...
@@ -58,6 +74,8 @@ class InterviewSession:
         on_end: Callable[[], Awaitable[None]] | None = None,
         turn_wait: Callable[[str], float] = turn_taking.wait_seconds,
         silence_ms: int = 0,
+        filler_after: float = FILLER_AFTER_SECONDS,
+        nudges: Sequence[tuple[float, str]] = NUDGES,
         clock: Callable[[], float] = time.monotonic,
         checkpoint: dict | None = None,
         save: Callable[[dict], Awaitable[None]] | None = None,
@@ -73,6 +91,13 @@ class InterviewSession:
         # The recogniser may split one answer at a pause, so a turn ends only after this much quiet.
         self._turn_wait = turn_wait
         self._silence_ms = silence_ms
+        self._filler_after = filler_after
+        self._nudges = nudges
+        self._fillers_said = 0
+        self._nudges_said = 0
+        self._nudge_timer: asyncio.TimerHandle | None = None
+        # When the browser will finish playing what was sent: synthesis runs faster than playback.
+        self._speech_ends_at = 0.0
         self._clock = clock
 
         state = checkpoint or {}
@@ -121,12 +146,13 @@ class InterviewSession:
             await self._record(Turn("interviewer", decision.say))
             await self._announce_question()
             await self._say(decision.say, scripted=True)
-        await self._status("listening")
+        await self._listen()
 
     async def on_speech_start(self) -> None:
         """More speech is coming, so the answer being assembled is not finished."""
         self._untranscribed += 1
         self._speech_started_at = self._clock()
+        self._cancel_nudge()
         self._cancel_merge_timer()
         self._discard_draft()
         self._interrupted_reply = self._reply_id
@@ -135,9 +161,11 @@ class InterviewSession:
     def on_transcript(self, text: str, stt_ms: int | None = None) -> None:
         """`stt_ms` is the recogniser's own processing time for this segment, kept for the latency report."""
         self._untranscribed = max(0, self._untranscribed - 1)
+        self._cancel_nudge()
         if self._ended or self._closing or not text.strip():
             return
         self._discard_draft()
+        self._nudges_said = 0
         self._segments.append(text.strip())
         self._heard_at = self._clock()
         self._stt_ms = stt_ms
@@ -162,6 +190,7 @@ class InterviewSession:
 
     async def close(self) -> None:
         self._cancel_merge_timer()
+        self._cancel_nudge()
         tasks = list(self._pending_proposals)
         if self._turn_task:
             tasks.append(self._turn_task)
@@ -219,7 +248,7 @@ class InterviewSession:
         except Exception:
             # One bad turn must not end the interview: stay listening so the candidate can go on.
             log.exception("turn failed")
-            await self._status("listening")
+            await self._listen()
         finally:
             if draft:
                 draft.cancel()
@@ -245,7 +274,9 @@ class InterviewSession:
 
         question = self._script.questions[self._progress.question_index]
         rows = [row for row in self._records if row["question"] == question.id]
-        proposal = await draft if draft is not None else await self._propose(self._question_turns())
+        proposal = await self._await_proposal(
+            draft or asyncio.create_task(self._propose(self._question_turns()))
+        )
         decided_at = self._clock()
         if proposal.assessed:
             self._assessments[question.id] = [
@@ -267,7 +298,50 @@ class InterviewSession:
         if self._closing:
             await self._finish()
         else:
-            await self._status("listening")
+            await self._listen()
+
+    async def _await_proposal(self, proposal: asyncio.Task[Proposal]) -> Proposal:
+        try:
+            done, _ = await asyncio.wait({proposal}, timeout=self._filler_after)
+            if not done:
+                await self._say(FILLERS[self._fillers_said % len(FILLERS)], scripted=True, caption=False)
+                self._fillers_said += 1
+                await self._status("thinking")
+            return await proposal
+        finally:
+            if not proposal.done():
+                proposal.cancel()
+
+    async def _listen(self) -> None:
+        await self._status("listening")
+        self._arm_nudge()
+
+    def _arm_nudge(self) -> None:
+        self._cancel_nudge()
+        if self._ended or self._closing or self._nudges_said >= len(self._nudges):
+            return
+        after, _ = self._nudges[self._nudges_said]
+        delay = max(0.0, self._speech_ends_at - self._clock()) + after
+        self._nudge_timer = asyncio.get_running_loop().call_later(delay, self._nudge)
+
+    def _cancel_nudge(self) -> None:
+        if self._nudge_timer:
+            self._nudge_timer.cancel()
+            self._nudge_timer = None
+
+    def _nudge(self) -> None:
+        self._nudge_timer = None
+        busy = self._turn_task and not self._turn_task.done()
+        if busy or self._segments or self._untranscribed or self._ended or self._closing:
+            return
+        _, text = self._nudges[self._nudges_said]
+        self._nudges_said += 1
+        self._turn_task = asyncio.create_task(self._speak_nudge(text))
+
+    async def _speak_nudge(self, text: str) -> None:
+        await self._record(Turn("interviewer", text))
+        await self._say(text, scripted=True)
+        await self._listen()
 
     async def _finish(self) -> None:
         await self._persist()
@@ -325,7 +399,7 @@ class InterviewSession:
             }
         )
 
-    async def _say(self, text: str, *, scripted: bool = False) -> float | None:
+    async def _say(self, text: str, *, scripted: bool = False, caption: bool = True) -> float | None:
         """Returns when the first audio was sent, or None if none was (interrupted or speech failed)."""
         async with self._speech_lock:
             audio = (
@@ -333,7 +407,7 @@ class InterviewSession:
                 if scripted and self._script_audio
                 else self._speaker.stream(text)
             )
-            return await self._stream_reply(text, audio)
+            return await self._stream_reply(text if caption else "", audio)
 
     async def _stream_reply(self, text: str, audio: AsyncIterator[bytes]) -> float | None:
         self._reply_id += 1
@@ -341,17 +415,22 @@ class InterviewSession:
         await self._outbox.event({"type": "reply_start", "reply_id": reply_id, "text": text})
         await self._status("speaking")
         first_sent = None
+        sent_bytes = 0
         try:
             async for pcm in audio:
                 if reply_id != self._interrupted_reply:
                     if first_sent is None:
                         first_sent = self._clock()
+                    sent_bytes += len(pcm)
                     await self._outbox.audio(reply_id, pcm)
         except Exception:
             # The words are already on screen, so a speech failure degrades to reading, not to a dead call.
             log.exception("speech synthesis failed")
         finally:
             await self._outbox.event({"type": "reply_end", "reply_id": reply_id})
+        if first_sent is not None:
+            seconds = sent_bytes / 2 / getattr(self._speaker, "sample_rate", 24000)
+            self._speech_ends_at = max(self._speech_ends_at, first_sent + seconds)
         return first_sent
 
     async def _status(self, status: str) -> None:

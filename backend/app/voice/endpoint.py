@@ -18,7 +18,7 @@ from app.interview import engine, repository
 from app.interview.domain import Script
 from app.interview.script import build_script
 from app.voice.providers import Providers
-from app.voice.session import InterviewSession
+from app.voice.session import InterviewSession, fixed_lines
 from app.voice.stt import FRAME_BYTES
 
 log = logging.getLogger(__name__)
@@ -54,6 +54,7 @@ async def interview_socket(socket: WebSocket, interview_id: UUID) -> None:
         return
 
     await socket.accept()
+    state.live_calls += 1
     outbox = SocketOutbox(socket)
     synthesizer = state.providers.synthesizer()
     recognizer = state.providers.recognizer()
@@ -123,13 +124,15 @@ async def interview_socket(socket: WebSocket, interview_id: UUID) -> None:
         await session.close()
         await synthesizer.close()
         await _close_quietly(socket)
+        state.live_calls -= 1
 
 
 async def _prepare_script_audio(providers: Providers, script: Script) -> None:
     """Uses its own speech connection: the call's connection must stay free for the reply being spoken."""
     synthesizer = providers.synthesizer()
     try:
-        await providers.script_audio.prepare(engine.scripted_lines(script), synthesizer.stream)
+        lines = [*fixed_lines(), *engine.scripted_lines(script)]
+        await providers.script_audio.prepare(lines, synthesizer.stream)
     except Exception:
         log.exception("preparing script audio failed")  # those lines are then synthesised when spoken
     finally:

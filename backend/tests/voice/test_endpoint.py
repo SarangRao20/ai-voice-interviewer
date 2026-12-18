@@ -2,7 +2,9 @@
 
 import asyncio
 import json
+import time
 from collections.abc import AsyncIterator
+from contextlib import contextmanager
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
@@ -57,6 +59,22 @@ class FakeAgent:
         return self.queue.pop(0)
 
 
+@contextmanager
+def call(client, path: str):
+    """A call that, on leaving, waits for the server to finish before the test client cancels it.
+
+    Starlette's test client cancels the app right after sending the disconnect. If the endpoint is still
+    cleaning up, that cancellation can escape as CancelledError. Real servers do not do this."""
+    with client.websocket_connect(path) as socket:
+        try:
+            yield socket
+        finally:
+            socket.close()
+            deadline = time.monotonic() + 5
+            while client.app.state.live_calls and time.monotonic() < deadline:
+                time.sleep(0.01)
+
+
 @pytest.fixture
 def interview(recruiter, client):
     """A started interview, plus the clients involved."""
@@ -93,7 +111,7 @@ def types(messages) -> list[str]:
 
 def test_the_call_opens_with_the_first_question(client, interview, fakes):
     fakes()
-    with client.websocket_connect(f"/ws/interviews/{interview}") as socket:
+    with call(client, f"/ws/interviews/{interview}") as socket:
         messages = read_until(socket, "reply_end")
     assert types(messages) == [
         "config",
@@ -112,7 +130,7 @@ def test_the_call_opens_with_the_first_question(client, interview, fakes):
 
 def test_microphone_audio_is_reframed_and_answered(client, interview, fakes):
     fakes(Proposal(action=Action.NEXT_QUESTION))
-    with client.websocket_connect(f"/ws/interviews/{interview}") as socket:
+    with call(client, f"/ws/interviews/{interview}") as socket:
         read_until(socket, "reply_end")
         read_until(socket, "status")  # listening
         # 2048 bytes sent as uneven pieces still reach the recogniser as two 1024-byte frames
@@ -136,7 +154,7 @@ def test_unknown_interview_is_refused(client, fakes):
 
 def test_finishing_ends_the_interview_for_good(client, recruiter, interview, fakes):
     fakes(Proposal(action=Action.NEXT_QUESTION))  # the role has one question, so this ends the call
-    with client.websocket_connect(f"/ws/interviews/{interview}") as socket:
+    with call(client, f"/ws/interviews/{interview}") as socket:
         read_until(socket, "reply_end")
         read_until(socket, "status")
         socket.send_bytes(b"\x00" * 2048)
@@ -152,7 +170,7 @@ def test_finishing_ends_the_interview_for_good(client, recruiter, interview, fak
 
 def test_candidate_can_end_the_call(client, interview, fakes):
     fakes()
-    with client.websocket_connect(f"/ws/interviews/{interview}") as socket:
+    with call(client, f"/ws/interviews/{interview}") as socket:
         read_until(socket, "reply_end")
         socket.send_text("end")
         read_until(socket, "ended")
@@ -182,12 +200,12 @@ def test_refresh_keeps_open_probe_and_review_evidence(client, recruiter, intervi
         )
     )
     path = f"/ws/interviews/{interview}"
-    with client.websocket_connect(path) as ws:
+    with call(client, path) as ws:
         read_until(ws, "reply_end")
         ws.send_bytes(bytes(2048))
         read_until(ws, "caption")
         read_until(ws, "reply_end")
-    with client.websocket_connect(path) as ws:
+    with call(client, path) as ws:
         messages = read_until(ws, "reply_end")
         assert (
             next(m["text"] for m in messages if isinstance(m, dict) and m["type"] == "reply_start")
@@ -237,7 +255,7 @@ def test_expired_disconnected_interview_does_not_restart(client, recruiter, inte
     from uuid import UUID
 
     fakes()
-    with client.websocket_connect(f"/ws/interviews/{interview}") as ws:
+    with call(client, f"/ws/interviews/{interview}") as ws:
         read_until(ws, "reply_end")
 
     async def expire():

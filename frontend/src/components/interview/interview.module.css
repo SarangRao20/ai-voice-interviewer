@@ -50,69 +50,6 @@
   color: var(--surface);
 }
 
-.room {
-  min-height: 100dvh;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-}
-
-.room header,
-.room footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem clamp(1rem, 4vw, 3rem);
-}
-
-.room header {
-  border-bottom: 1px solid var(--rule);
-}
-
-.room footer {
-  border-top: 1px solid var(--rule);
-}
-
-.room time {
-  font-variant-numeric: tabular-nums;
-}
-
-.room main {
-  align-self: center;
-  width: min(44rem, 100%);
-  margin: 0 auto;
-  padding: 2rem 1.5rem;
-}
-
-.question {
-  font: 400 clamp(1.6rem, 3.4vw, 2.5rem) / 1.3 var(--font-spoken);
-  text-wrap: balance;
-}
-
-.status {
-  margin-top: 2rem;
-  padding-left: 0.9rem;
-  border-left: 3px solid var(--rule);
-  transition: border-color 160ms;
-}
-
-.status[data-status="listening"] {
-  border-color: var(--accent);
-}
-
-.progress {
-  margin-bottom: 0.75rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.caption {
-  margin-top: 1.5rem;
-  color: var(--muted);
-  font: italic 1.1rem/1.6 var(--font-spoken);
-}
-
 .meter {
   display: inline-flex;
   gap: 3px;
@@ -126,8 +63,4 @@
 
 .meter span[data-on="true"] {
   background: var(--accent);
-}
-
-.room .end {
-  color: var(--danger);
 }
