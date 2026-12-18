@@ -1,0 +1,95 @@
+.figure {
+  margin: 1.5rem 0 2.5rem;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  min-width: 42rem;
+  height: auto;
+  font-family: var(--font-ui);
+}
+
+.figure figcaption {
+  max-width: 44rem;
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.grid {
+  stroke: var(--rule);
+}
+
+.tick,
+.rowLabel,
+.barLabel,
+.linkLabel,
+.boxNote {
+  fill: var(--muted);
+  font-size: 13px;
+}
+
+.rowLabel {
+  fill: var(--ink);
+  font-size: 14px;
+}
+
+.barLabel {
+  fill: var(--ink);
+}
+
+.quiet {
+  fill: #f1f1f1;
+  stroke: #d6d6d6;
+}
+
+.plain {
+  fill: #d9d9d9;
+}
+
+.mark {
+  fill: var(--mark);
+  stroke: #e0c43c;
+}
+
+.reply {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.box {
+  fill: var(--surface);
+  stroke: #cfcfcf;
+}
+
+.group {
+  fill: #f7f7f7;
+  stroke: #cfcfcf;
+  stroke-dasharray: 4 4;
+}
+
+.boxTitle {
+  fill: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.link,
+.back {
+  fill: none;
+  stroke: #9a9a9a;
+  stroke-width: 1.5;
+}
+
+.back {
+  stroke-dasharray: 5 4;
+}
+
+.head {
+  fill: #9a9a9a;
+}

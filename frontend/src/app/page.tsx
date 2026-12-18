@@ -8,7 +8,10 @@ export default function Home() {
     <main className={styles.page}>
       <nav>
         <strong>AI Voice Interviewer</strong>
-        <Link href="/login">Recruiter sign in</Link>
+        <span className={styles.links}>
+          <Link href="/architecture">Architecture</Link>
+          <Link href="/login">Recruiter sign in</Link>
+        </span>
       </nav>
       <h1>First-round voice interviews, with the evidence attached.</h1>
       <p>

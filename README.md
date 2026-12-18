@@ -123,6 +123,9 @@ candidate waiting. Measurements and provider quirks are written up in
 
 ## Architecture
 
+The app serves an illustrated version of this section at `/architecture`, including a to-scale
+timeline of one reply and the rules that decide each move.
+
 ```mermaid
 flowchart LR
     subgraph Browser
