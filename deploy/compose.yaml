@@ -1,0 +1,57 @@
+# The whole platform on one machine: docker compose --env-file .env up -d --build
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: interviewer
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "app", "-d", "interviewer"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis:/data]
+    restart: unless-stopped
+
+  backend:
+    build: ../backend
+    environment:
+      DATABASE_URL: postgresql://app:${POSTGRES_PASSWORD}@postgres:5432/interviewer
+      REDIS_URL: redis://redis:6379/0
+      COOKIE_SECURE: "true"
+      GNANI_API_KEY: ${GNANI_API_KEY:?set GNANI_API_KEY in deploy/.env}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:?set GOOGLE_API_KEY in deploy/.env}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+    restart: unless-stopped
+
+  frontend:
+    build: ../frontend
+    environment:
+      API_URL: http://backend:8000
+    depends_on: [backend]
+    restart: unless-stopped
+
+  # HTTPS (browsers allow the microphone only on HTTPS), with a certificate from Let's Encrypt.
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [frontend, backend]
+    restart: unless-stopped
+
+volumes:
+  postgres:
+  redis:
+  caddy:

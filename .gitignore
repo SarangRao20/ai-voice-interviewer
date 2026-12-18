@@ -1,0 +1,19 @@
+# Dependencies, builds and caches
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+
+# Local data and secrets
+.data/
+.env
+
+# Local-only notes and tool folders
+notes/
+mail.txt
+AGENTS.md
+CLAUDE.md
+.agents/
+.aws/
+.codex/

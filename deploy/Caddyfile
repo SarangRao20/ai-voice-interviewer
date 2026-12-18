@@ -1,0 +1,13 @@
+{$DOMAIN} {
+	encode zstd gzip
+	# The live call and the API go straight to FastAPI; pages go to Next.js.
+	handle /ws/* {
+		reverse_proxy backend:8000
+	}
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

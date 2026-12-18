@@ -1,0 +1,31 @@
+"""API tests run against the real local Postgres and Redis: start them with scripts/dev-db.sh."""
+
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+PASSWORD = "correct horse battery"
+
+
+def new_email() -> str:
+    return f"test-{uuid.uuid4().hex}@example.com"
+
+
+def register(client: TestClient, email: str):
+    return client.post("/api/auth/register", json={"name": "Test", "email": email, "password": PASSWORD})
+
+
+@pytest.fixture
+def client():
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def recruiter(client):
+    """A client signed in as a fresh recruiter."""
+    register(client, new_email())
+    return client

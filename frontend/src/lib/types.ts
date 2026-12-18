@@ -1,0 +1,90 @@
+export interface QuestionDraft {
+  criterion: string;
+  text: string;
+  expectation: string;
+}
+
+export interface RoleSummary {
+  id: number;
+  token: string;
+  title: string;
+  duration_minutes: number;
+  question_count: number;
+  interview_count: number;
+  created_at: string;
+}
+
+/** What a candidate may see about a role. */
+export interface PublicRole {
+  title: string;
+  duration_minutes: number;
+  question_count: number;
+}
+
+export type InterviewStatus = "listening" | "thinking" | "speaking" | "connecting" | "ending";
+
+export type Speaker = "interviewer" | "candidate";
+
+/** Where the wait went between the candidate's last word and the interviewer's first audio, measured
+ * on the server: network time to the browser and to the speech services is not included. */
+export interface Latency {
+  silenceMs: number;
+  sttMs: number;
+  waitMs: number;
+  thinkMs: number;
+  speakMs: number;
+  totalMs: number;
+}
+
+export type LatencyStage = Exclude<keyof Latency, "totalMs">;
+
+export interface Turn {
+  id: string;
+  speaker: Speaker;
+  /** Seconds from the start of the interview. */
+  at: number;
+  text: string;
+  /** Interviewer replies only, when the reply was heard. */
+  latency?: Latency;
+}
+
+export interface Responsiveness {
+  replies: number;
+  medianMs: number;
+  slowestMs: number;
+  /** Median of each stage. */
+  stagesMs: Record<LatencyStage, number>;
+}
+
+export interface Evidence {
+  turnId: string;
+  /** Must appear word for word inside the turn's text. */
+  quote: string;
+}
+
+export type Rating = "met" | "partial" | "incorrect" | "not_assessed";
+
+export interface CriterionResult {
+  id: string;
+  name: string;
+  expectation: string;
+  rating: Rating;
+  reasoning: string;
+  evidence: Evidence[];
+}
+
+export interface HiringDecision {
+  outcome: "Advance" | "Reject";
+  note: string;
+}
+
+export interface Review {
+  id?: string;
+  decision?: HiringDecision | null;
+  role: string;
+  candidate: string;
+  durationSeconds: number;
+  criteria: CriterionResult[];
+  transcript: Turn[];
+  responsiveness?: Responsiveness | null;
+}

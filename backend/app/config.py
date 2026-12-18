@@ -1,0 +1,32 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql://app@127.0.0.1:5433/interviewer"
+    redis_url: str = "redis://127.0.0.1:6380/0"
+    cookie_secure: bool = False
+    session_seconds: int = 60 * 60 * 12
+    login_attempts_per_window: int = 8
+    login_window_seconds: int = 15 * 60
+
+    # Measured on 2026-12-19: 3.1-flash-lite answered in about 1 s warm; 3.5-flash-lite returned 503s.
+    agent_model: str = "gemini-3.1-flash-lite"
+    # A slow model reply would stall the conversation, so past this the interview moves on.
+    agent_timeout_seconds: float = 4.0
+
+    gnani_api_key: str = ""
+    stt_model: str = "prisma-v3.0"
+    # One locale only, despite the docs; indic-auto handles Hindi-English mixing (docs/providers.md).
+    stt_languages: str = "indic-auto"
+    # Silence that closes a recogniser segment. 250 ms returns transcripts about 200 ms sooner than the
+    # default 500 ms; the extra splits are joined by app/voice/turn_taking.py (docs/providers.md).
+    stt_min_silence_ms: int = 250
+    tts_model: str = "timbre-v3.0"
+    tts_voice: str = "Sunaina"
+    tts_language: str = "en-IN"
+    tts_sample_rate: int = 24000
+
+
+settings = Settings()

@@ -1,0 +1,72 @@
+/* Spoken words are set in the serif; everything the software says is in the sans. */
+:root {
+  --paper: #ffffff;
+  --surface: #ffffff;
+  --ink: #111111;
+  --muted: #666666;
+  --rule: #e5e5e5;
+  --accent: #111111;
+  --mark: #ffe566;
+  --warn: #8a5a00;
+  --danger: #b42318;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style-position: outside;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.5 var(--font-ui);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+input[type="text"],
+input:not([type]),
+input[type="email"],
+input[type="password"],
+input[type="number"],
+select {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 0.5rem 0.9rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,133 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useMicrophone } from "@/hooks/useMicrophone";
+import { openInterviewCall } from "@/lib/interviewCall";
+import type { InterviewStatus, PublicRole } from "@/lib/types";
+import { ConsentStep } from "./ConsentStep";
+import { InterviewRoom } from "./InterviewRoom";
+import { MicCheckStep } from "./MicCheckStep";
+import styles from "./interview.module.css";
+
+type Step = "restoring" | "consent" | "mic-check" | "live" | "done";
+
+export function InterviewFlow({ token, role }: { token: string; role: PublicRole }) {
+  const [step, setStep] = useState<Step>("restoring");
+  const [interviewId, setInterviewId] = useState<string | null>(null);
+  const storageKey = `interview:${token}`;
+  const [seconds, setSeconds] = useState(role.duration_minutes * 60);
+  const microphone = useMicrophone();
+
+  const call = useRef<ReturnType<typeof openInterviewCall> | null>(null);
+  const [status, setStatus] = useState<InterviewStatus>("connecting");
+  const [question, setQuestion] = useState("");
+  const [progress, setProgress] = useState("");
+  const [caption, setCaption] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => () => call.current?.close(), []);
+
+  useEffect(() => {
+    const id = sessionStorage.getItem(storageKey);
+    const controller = new AbortController();
+    async function restore() {
+      if (!id) {
+        setStep("consent");
+        return;
+      }
+      const res = await fetch(`/api/public/roles/${encodeURIComponent(token)}/interviews/${id}`, { signal: controller.signal });
+      if (res.status === 404) {
+        sessionStorage.removeItem(storageKey);
+        setStep("consent");
+        return;
+      }
+      if (!res.ok) throw new Error("Could not restore interview");
+      const { status } = await res.json();
+      if (status === "ended") {
+        sessionStorage.removeItem(storageKey);
+        setStep("done");
+      } else {
+        setInterviewId(id);
+        setStep("mic-check");
+      }
+    }
+    restore().catch(() => {
+      if (!controller.signal.aborted) {
+        setError("Could not restore the interview. Refresh to try again.");
+        setStep("done");
+      }
+    });
+    return () => controller.abort();
+  }, [storageKey, token]);
+
+  function consented(interviewId: string) {
+    sessionStorage.setItem(storageKey, interviewId);
+    setInterviewId(interviewId);
+    setStep("mic-check");
+  }
+
+  function finish(reason = "") {
+    if (!reason) sessionStorage.removeItem(storageKey);
+    microphone.stop();
+    setError(reason);
+    setStep("done");
+  }
+
+  function end() {
+    if (call.current) call.current.end();
+    else finish("You left before the call connected.");
+  }
+
+  async function join() {
+    const input = microphone.input.current;
+    if (!interviewId || !input) return;
+    setStep("live");
+    try {
+      await input.context.resume();
+      await input.context.audioWorklet.addModule("/microphone.js");
+      if (microphone.input.current !== input) return;
+      call.current = openInterviewCall(interviewId, input.context, input.source, {
+        clock: setSeconds,
+        status: setStatus,
+        question(text, index, total) {
+          setQuestion(text);
+          setProgress(`Question ${index} of ${total}`);
+        },
+        caption: setCaption,
+        finish,
+      });
+    } catch {
+      finish("Could not start the audio connection. Check your microphone and connection.");
+    }
+  }
+
+  if (step === "live") {
+    return (
+      <InterviewRoom
+        role={role}
+        seconds={seconds}
+        level={microphone.level}
+        status={status}
+        question={question}
+        progress={progress}
+        caption={caption}
+        onEnd={end}
+      />
+    );
+  }
+
+  return (
+    <main className={styles.lobby}>
+      <p className={styles.role}>{role.title} interview</p>
+      {step === "restoring" && <p role="status">Opening interview…</p>}
+      {step === "consent" && <ConsentStep token={token} role={role} onConsent={consented} />}
+      {step === "mic-check" && <MicCheckStep microphone={microphone} onJoin={join} />}
+      {step === "done" && (
+        <>
+          <h1>{error ? "Call disconnected" : "Interview complete"}</h1>
+          {error && <button onClick={() => location.reload()}>Reconnect</button>}
+          <p>{error || "Thank you for your time. You can close this tab."}</p>
+        </>
+      )}
+    </main>
+  );
+}

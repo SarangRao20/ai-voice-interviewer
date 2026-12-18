@@ -1,0 +1,127 @@
+from statistics import median
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+
+from app.auth.dependencies import CurrentUser
+from app.roles.schemas import text
+
+router = APIRouter(prefix="/api/reviews")
+
+# The parts of a reply's latency recorded by app/voice/session.py, in the order they happen.
+LATENCY_STAGES = ("silenceMs", "sttMs", "waitMs", "thinkMs", "speakMs")
+
+
+class DecisionIn(BaseModel):
+    outcome: Literal["Advance", "Reject"]
+    note: text(1000)
+
+
+def criterion(question, findings, turns):
+    supported = {f["point"] for f in findings if f["result"] == "supported"}
+    if any(f["result"] == "incorrect" for f in findings):
+        rating = "incorrect"
+    elif len(supported) == len([p for p in question["expectation"].splitlines() if p.strip()]):
+        rating = "met"
+    elif findings:
+        rating = "partial"
+    else:
+        rating = "not_assessed"
+    evidence = []
+    for finding in findings:
+        citation = {"turnId": finding["turnId"], "quote": finding["quote"]}
+        if citation not in evidence:
+            evidence.append(citation)
+    reason = " ".join(f["reason"] for f in findings)
+    if not reason:
+        reason = "No verified evidence for this criterion." if turns else "This question was not reached."
+    return {
+        "id": question["id"],
+        "name": question["criterion"],
+        "expectation": question["expectation"],
+        "rating": rating,
+        "reasoning": reason,
+        "evidence": evidence,
+    }
+
+
+def responsiveness(turns: list[dict]) -> dict | None:
+    """How quickly the interviewer answered: median and slowest reply, and where the median time went."""
+    measured = [turn["latency"] for turn in turns if turn.get("latency")]
+    if not measured:
+        return None
+    totals = [latency["totalMs"] for latency in measured]
+    return {
+        "replies": len(measured),
+        "medianMs": round(median(totals)),
+        "slowestMs": max(totals),
+        "stagesMs": {
+            stage: round(median(latency[stage] for latency in measured)) for stage in LATENCY_STAGES
+        },
+    }
+
+
+@router.get("")
+async def completed(request: Request, user: CurrentUser):
+    pool = request.app.state.pool
+    # A disconnected call can reach its deadline while no voice worker is running.
+    await pool.execute(
+        "UPDATE interviews i SET status='ended', ended_at=i.started_at+r.duration_minutes*interval '1 minute' "
+        "FROM roles r WHERE i.role_id=r.id AND r.owner_id=$1 AND i.status='live' "
+        "AND i.started_at+r.duration_minutes*interval '1 minute' <= now()",
+        user["id"],
+    )
+    rows = await pool.fetch(
+        "SELECT i.id, i.candidate_name, r.title FROM interviews i JOIN roles r ON i.role_id=r.id "
+        "WHERE r.owner_id=$1 AND i.status='ended' ORDER BY i.ended_at DESC",
+        user["id"],
+    )
+    return [dict(row) for row in rows]
+
+
+@router.get("/{interview_id}")
+async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
+    row = await request.app.state.pool.fetchrow(
+        "SELECT r.title, r.questions, i.candidate_name, i.checkpoint, i.decision, "
+        "extract(epoch FROM i.ended_at-i.started_at)::int AS duration FROM interviews i "
+        "JOIN roles r ON r.id=i.role_id WHERE i.id=$1 AND r.owner_id=$2 AND i.status='ended'",
+        interview_id,
+        user["id"],
+    )
+    if not row:
+        raise HTTPException(404, "Interview not found")
+    state = row["checkpoint"]
+    turns = state.get("turns", [])
+    criteria = []
+    for question in row["questions"]:
+        group = [t for t in turns if t["question"] == question["id"]]
+        findings = state.get("assessments", {}).get(question["id"], [])
+        if group and group[-1] is turns[-1] and turns[-1]["speaker"] == "candidate":
+            findings = []  # The last answer was saved but its interpretation did not finish.
+        criteria.append(criterion(question, findings, group))
+    return {
+        "id": interview_id,
+        "role": row["title"],
+        "candidate": row["candidate_name"],
+        "durationSeconds": row["duration"] or 0,
+        "decision": row["decision"],
+        "criteria": criteria,
+        "transcript": turns,
+        "responsiveness": responsiveness(turns),
+    }
+
+
+@router.post("/{interview_id}/decision")
+async def decide(interview_id: UUID, body: DecisionIn, request: Request, user: CurrentUser):
+    saved = await request.app.state.pool.fetchval(
+        "UPDATE interviews i SET decision=$3 FROM roles r WHERE i.role_id=r.id AND r.owner_id=$2 "
+        "AND i.id=$1 AND i.status='ended' RETURNING i.decision",
+        interview_id,
+        user["id"],
+        body.model_dump(),
+    )
+    if saved is None:
+        raise HTTPException(404, "Interview not found")
+    return saved

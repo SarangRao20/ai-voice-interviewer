@@ -1,0 +1,38 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from redis.asyncio import Redis
+
+from app.auth.router import router as auth_router
+from app.config import settings
+from app.db.pool import connect
+from app.interview.agent import InterviewAgent
+from app.interview.review import router as review_router
+from app.interview.router import router as interview_router
+from app.roles.router import router as roles_router
+from app.voice.endpoint import router as voice_router
+from app.voice.providers import gnani_providers
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.pool = await connect(settings.database_url)
+    app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    app.state.agent = InterviewAgent(settings.agent_model, settings.agent_timeout_seconds)
+    app.state.providers = gnani_providers(settings)
+    yield
+    await app.state.redis.aclose()
+    await app.state.pool.close()
+
+
+app = FastAPI(title="AI Voice Interviewer", lifespan=lifespan)
+app.include_router(auth_router)
+app.include_router(roles_router)
+app.include_router(interview_router)
+app.include_router(voice_router)
+app.include_router(review_router)
+
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok"}

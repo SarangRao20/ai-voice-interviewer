@@ -1,0 +1,358 @@
+"""One live interview, independent of the network: it turns speech events into spoken replies.
+
+Candidate side: `on_speech_start` and `on_transcript` are called as the speech recogniser reports.
+Interviewer side: replies are pushed through an `Outbox`, which the WebSocket endpoint implements.
+
+Messages the outbox receives (JSON events, plus binary audio):
+    {"type": "status", "status": "listening" | "thinking" | "speaking"}
+    {"type": "question", "index": 0, "total": 3, "text": "..."}      the question now being discussed
+    {"type": "reply_start", "reply_id": 1, "text": "..."}            what is about to be spoken
+    audio(reply_id, pcm16 bytes)                                      streamed while the reply is synthesised
+    {"type": "reply_end", "reply_id": 1}
+    {"type": "caption", "text": "..."}                                the candidate's finished turn
+    {"type": "ended"}
+"""
+
+import asyncio
+import logging
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from dataclasses import asdict
+from typing import Protocol
+
+from app.interview import engine
+from app.interview.domain import Action, Progress, Proposal, Script, Turn
+from app.voice import turn_taking
+from app.voice.script_audio import ScriptAudio
+
+log = logging.getLogger(__name__)
+
+# While the recogniser reports speech it has not transcribed yet, the turn cannot be over: check again shortly.
+STILL_SPEAKING_RECHECK_SECONDS = 0.25
+# A speech start with no transcript after this long (noise, a lost event) stops holding the turn open.
+UNTRANSCRIBED_SPEECH_LIMIT_SECONDS = 30
+
+
+class Outbox(Protocol):
+    async def event(self, payload: dict) -> None: ...
+    async def audio(self, reply_id: int, pcm: bytes) -> None: ...
+
+
+class Speaker(Protocol):
+    def stream(self, text: str) -> AsyncIterator[bytes]: ...
+
+
+class Proposer(Protocol):
+    async def propose(
+        self, script: Script, progress: Progress, transcript: Sequence[Turn], remaining_seconds: float
+    ) -> Proposal: ...
+
+
+class InterviewSession:
+    def __init__(
+        self,
+        script: Script,
+        proposer: Proposer,
+        speaker: Speaker,
+        outbox: Outbox,
+        on_end: Callable[[], Awaitable[None]] | None = None,
+        turn_wait: Callable[[str], float] = turn_taking.wait_seconds,
+        silence_ms: int = 0,
+        clock: Callable[[], float] = time.monotonic,
+        checkpoint: dict | None = None,
+        save: Callable[[dict], Awaitable[None]] | None = None,
+        elapsed: float = 0,
+        script_audio: ScriptAudio | None = None,
+    ):
+        self._script = script
+        self._proposer = proposer
+        self._speaker = speaker
+        self._script_audio = script_audio
+        self._outbox = outbox
+        self._on_end = on_end
+        # The recogniser may split one answer at a pause, so a turn ends only after this much quiet.
+        self._turn_wait = turn_wait
+        self._silence_ms = silence_ms
+        self._clock = clock
+
+        state = checkpoint or {}
+        self._save = save
+        self._started_at = clock() - elapsed
+        self._progress = Progress(**state.get("progress", {}))
+        self._records = state.get("turns", [])
+        self._assessments = state.get("assessments", {})
+        self._closing = state.get("closing", False)
+        self._segments: list[str] = []
+        self._draft: asyncio.Task[Proposal] | None = None
+        self._pending_proposals: set[asyncio.Task[Proposal]] = set()
+        self._merge_timer: asyncio.TimerHandle | None = None
+        self._heard_at = 0.0
+        # Utterances the recogniser has started but not transcribed. A segment's transcript often arrives
+        # after the candidate has already started speaking again, so a timer alone would cut them off.
+        self._untranscribed = 0
+        self._speech_started_at = 0.0
+        self._stt_ms: int | None = None
+        self._turn_task: asyncio.Task | None = None
+        self._reply_id = 0
+        self._interrupted_reply = 0
+        self._speech_lock = asyncio.Lock()
+        self._ended = False
+
+    @property
+    def turns(self) -> tuple[Turn, ...]:
+        return tuple(Turn(row["speaker"], row["text"]) for row in self._records)
+
+    async def start(self) -> None:
+        if self._closing:
+            await self._finish()
+            return
+        if self._records:
+            await self._announce_question()
+            if self._records[-1]["speaker"] == "candidate":
+                self._turn_task = asyncio.create_task(self._decide())
+                await self._turn_task
+                if self._segments and not self._ended:
+                    self._arm_merge_timer()
+                return
+            await self._say(self._progress.last_asked)
+        else:
+            decision = engine.opening(self._script)
+            self._progress = decision.progress
+            await self._record(Turn("interviewer", decision.say))
+            await self._announce_question()
+            await self._say(decision.say, scripted=True)
+        await self._status("listening")
+
+    async def on_speech_start(self) -> None:
+        """More speech is coming, so the answer being assembled is not finished."""
+        self._untranscribed += 1
+        self._speech_started_at = self._clock()
+        self._cancel_merge_timer()
+        self._discard_draft()
+        self._interrupted_reply = self._reply_id
+        await self._outbox.event({"type": "interrupt", "reply_id": self._reply_id})
+
+    def on_transcript(self, text: str, stt_ms: int | None = None) -> None:
+        """`stt_ms` is the recogniser's own processing time for this segment, kept for the latency report."""
+        self._untranscribed = max(0, self._untranscribed - 1)
+        if self._ended or self._closing or not text.strip():
+            return
+        self._discard_draft()
+        self._segments.append(text.strip())
+        self._heard_at = self._clock()
+        self._stt_ms = stt_ms
+        if not self._turn_task or self._turn_task.done():
+            # Start interpreting while the merge window is open. Only a settled turn can use this result.
+            turns = self._question_turns()
+            turns.append(Turn("candidate", " ".join(self._segments)))
+            self._draft = asyncio.create_task(self._propose(turns))
+            self._pending_proposals.add(self._draft)
+            self._draft.add_done_callback(self._proposal_finished)
+        self._arm_merge_timer()
+
+    def _proposal_finished(self, task: asyncio.Task[Proposal]) -> None:
+        self._pending_proposals.discard(task)
+        if not task.cancelled():
+            task.exception()  # Obsolete drafts may finish after their cancellation request.
+
+    def _discard_draft(self) -> None:
+        if self._draft:
+            self._draft.cancel()
+            self._draft = None
+
+    async def close(self) -> None:
+        self._cancel_merge_timer()
+        tasks = list(self._pending_proposals)
+        if self._turn_task:
+            tasks.append(self._turn_task)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._draft = None
+
+    async def end(self) -> None:
+        await self.close()
+        if self._ended:
+            return
+        if self._segments:
+            # A final STT segment can arrive just before End, inside the merge window.
+            await self._record(Turn("candidate", " ".join(self._segments)))
+            self._segments.clear()
+        await self._finish()
+
+    def _arm_merge_timer(self) -> None:
+        self._cancel_merge_timer()
+        wait = self._turn_wait(" ".join(self._segments)) if self._segments else 0
+        self._merge_timer = asyncio.get_running_loop().call_later(wait, self._begin_turn)
+
+    def _still_speaking(self) -> bool:
+        if (
+            self._untranscribed
+            and self._clock() - self._speech_started_at > UNTRANSCRIBED_SPEECH_LIMIT_SECONDS
+        ):
+            self._untranscribed = 0
+        return self._untranscribed > 0
+
+    def _cancel_merge_timer(self) -> None:
+        if self._merge_timer:
+            self._merge_timer.cancel()
+            self._merge_timer = None
+
+    def _begin_turn(self) -> None:
+        self._merge_timer = None
+        if self._turn_task and not self._turn_task.done():
+            return  # the finished turn re-arms the timer if more speech is waiting
+        if self._still_speaking():
+            self._merge_timer = asyncio.get_running_loop().call_later(
+                STILL_SPEAKING_RECHECK_SECONDS, self._begin_turn
+            )
+            return
+        answer = " ".join(self._segments)
+        self._segments.clear()
+        draft, self._draft = self._draft, None
+        timing = {"heard_at": self._heard_at, "stt_ms": self._stt_ms, "begun_at": self._clock()}
+        self._turn_task = asyncio.create_task(self._answer(answer, draft, timing))
+
+    async def _answer(self, answer: str, draft: asyncio.Task[Proposal] | None, timing: dict) -> None:
+        try:
+            await self._respond_to(answer, draft, timing)
+        except Exception:
+            # One bad turn must not end the interview: stay listening so the candidate can go on.
+            log.exception("turn failed")
+            await self._status("listening")
+        finally:
+            if draft:
+                draft.cancel()
+                await asyncio.gather(draft, return_exceptions=True)
+        if self._segments and not self._ended:
+            self._arm_merge_timer()
+
+    async def _respond_to(self, answer: str, draft: asyncio.Task[Proposal] | None, timing: dict) -> None:
+        await self._record(Turn("candidate", answer))
+        await self._outbox.event({"type": "caption", "text": answer})
+        await self._decide(draft, timing)
+
+    def _question_turns(self) -> list[Turn]:
+        question = self._script.questions[self._progress.question_index]
+        return [Turn(row["speaker"], row["text"]) for row in self._records if row["question"] == question.id]
+
+    async def _propose(self, turns: list[Turn]) -> Proposal:
+        remaining = self._script.duration_seconds - (self._clock() - self._started_at)
+        return await self._proposer.propose(self._script, self._progress, turns, remaining)
+
+    async def _decide(self, draft: asyncio.Task[Proposal] | None = None, timing: dict | None = None) -> None:
+        await self._status("thinking")
+
+        question = self._script.questions[self._progress.question_index]
+        rows = [row for row in self._records if row["question"] == question.id]
+        proposal = await draft if draft is not None else await self._propose(self._question_turns())
+        decided_at = self._clock()
+        if proposal.assessed:
+            self._assessments[question.id] = [
+                {**finding, "turnId": rows[finding["turn"] - 1]["id"]} for finding in proposal.findings
+            ]
+        decision = engine.next_move(self._script, self._progress, proposal, self._clock() - self._started_at)
+        self._progress = decision.progress
+        self._closing = decision.action is Action.END
+        await self._record(Turn("interviewer", decision.say))
+        reply = self._records[-1]
+        if decision.action in (Action.NEXT_QUESTION, Action.PROBE):
+            await self._announce_question()
+        spoke_at = await self._say(
+            decision.say, scripted=decision.action in (Action.NEXT_QUESTION, Action.END)
+        )
+        if timing and spoke_at is not None:
+            # Saved with the next turn, or when the interview ends: an extra write here would race a refresh.
+            reply["latency"] = self._latency(timing, decided_at, spoke_at)
+        if self._closing:
+            await self._finish()
+        else:
+            await self._status("listening")
+
+    async def _finish(self) -> None:
+        await self._persist()
+        if self._on_end:
+            await self._on_end()
+        await self._outbox.event({"type": "ended"})
+        self._ended = True
+
+    def _latency(self, timing: dict, decided_at: float, spoke_at: float) -> dict:
+        """Where the wait between the candidate's last word and the interviewer's first sound went.
+        Measured on the server, so network time to the browser and to the speech services is not included."""
+
+        def ms(seconds: float) -> int:
+            return round(seconds * 1000)
+
+        stages = {
+            "silenceMs": self._silence_ms,
+            "sttMs": timing["stt_ms"] or 0,
+            "waitMs": ms(timing["begun_at"] - timing["heard_at"]),
+            "thinkMs": ms(decided_at - timing["begun_at"]),
+            "speakMs": ms(spoke_at - decided_at),
+        }
+        return {**stages, "totalMs": sum(stages.values())}
+
+    async def _record(self, turn: Turn) -> None:
+        self._records.append(
+            {
+                "id": f"t{len(self._records) + 1}",
+                "at": int(self._clock() - self._started_at),
+                "question": self._script.questions[self._progress.question_index].id,
+                **asdict(turn),
+            }
+        )
+        await self._persist()
+
+    async def _persist(self) -> None:
+        if self._save:
+            await self._save(
+                {
+                    "progress": asdict(self._progress),
+                    "turns": self._records,
+                    "assessments": self._assessments,
+                    "closing": self._closing,
+                }
+            )
+
+    async def _announce_question(self) -> None:
+        index = self._progress.question_index
+        await self._outbox.event(
+            {
+                "type": "question",
+                "index": index,
+                "total": len(self._script.questions),
+                "text": self._progress.last_asked,
+            }
+        )
+
+    async def _say(self, text: str, *, scripted: bool = False) -> float | None:
+        """Returns when the first audio was sent, or None if none was (interrupted or speech failed)."""
+        async with self._speech_lock:
+            audio = (
+                self._script_audio.stream(text, self._speaker.stream)
+                if scripted and self._script_audio
+                else self._speaker.stream(text)
+            )
+            return await self._stream_reply(text, audio)
+
+    async def _stream_reply(self, text: str, audio: AsyncIterator[bytes]) -> float | None:
+        self._reply_id += 1
+        reply_id = self._reply_id
+        await self._outbox.event({"type": "reply_start", "reply_id": reply_id, "text": text})
+        await self._status("speaking")
+        first_sent = None
+        try:
+            async for pcm in audio:
+                if reply_id != self._interrupted_reply:
+                    if first_sent is None:
+                        first_sent = self._clock()
+                    await self._outbox.audio(reply_id, pcm)
+        except Exception:
+            # The words are already on screen, so a speech failure degrades to reading, not to a dead call.
+            log.exception("speech synthesis failed")
+        finally:
+            await self._outbox.event({"type": "reply_end", "reply_id": reply_id})
+        return first_sent
+
+    async def _status(self, status: str) -> None:
+        await self._outbox.event({"type": "status", "status": status})

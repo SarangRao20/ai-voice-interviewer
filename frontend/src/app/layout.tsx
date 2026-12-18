@@ -1,0 +1,19 @@
+import type { Metadata } from "next";
+import { Instrument_Sans, Source_Serif_4 } from "next/font/google";
+import "./globals.css";
+
+const ui = Instrument_Sans({ subsets: ["latin"], variable: "--font-ui" });
+const spoken = Source_Serif_4({ subsets: ["latin"], style: ["normal", "italic"], variable: "--font-spoken" });
+
+export const metadata: Metadata = {
+  title: "AI Voice Interviewer",
+  description: "Structured first-round voice interviews with evidence-backed reviews.",
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="en" className={`${ui.variable} ${spoken.variable}`}>
+      <body>{children}</body>
+    </html>
+  );
+}

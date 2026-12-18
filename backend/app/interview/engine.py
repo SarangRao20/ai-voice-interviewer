@@ -1,0 +1,84 @@
+"""Interview rules. Pure functions: no I/O, no model calls, so every rule is unit tested.
+
+The interpreter converts model observations into a proposed move. These rules own the clock, the question order and the probe limits,
+and core questions are always spoken word for word, so every candidate for a role faces the same bar.
+"""
+
+from dataclasses import replace
+
+from app.interview.domain import Action, Decision, Progress, Proposal, Script
+
+MAX_PROBES_PER_QUESTION = 1
+MAX_REPEATS_PER_QUESTION = 1
+# No probes in the final stretch: the remaining time goes to questions not yet asked.
+PROBE_MIN_SECONDS = 30
+# Starting a question that cannot be answered in time helps no one.
+NEW_QUESTION_MIN_SECONDS = 45
+
+CLOSING = "That's all my questions. Thank you for your time. The hiring team will review your answers."
+
+
+def opening(script: Script) -> Decision:
+    minutes = round(script.duration_seconds / 60)
+    first = script.questions[0].text
+    say = (
+        f"Hi, I'm the AI interviewer for the {script.role} role. This takes about {minutes} minutes. "
+        f"You can interrupt me or ask me to repeat a question at any time. Here's the first one. {first}"
+    )
+    return Decision(Action.NEXT_QUESTION, say, Progress(last_asked=first))
+
+
+def scripted_lines(script: Script) -> list[str]:
+    """Every fixed line after the opening, in the order a call can need them."""
+    return [_next_question_line(question.text) for question in script.questions[1:]] + [CLOSING]
+
+
+def _next_question_line(question: str) -> str:
+    return f"Thank you. Next question. {question}"
+
+
+def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_seconds: float) -> Decision:
+    remaining = script.duration_seconds - elapsed_seconds
+    action = _allowed_action(script, progress, proposal, remaining)
+    overridden = action is not proposal.action
+
+    match action:
+        case Action.PROBE:
+            probe = proposal.probe.strip()
+            progress = replace(progress, probes_used=progress.probes_used + 1, last_asked=probe)
+            return Decision(action, probe, progress, overridden)
+        case Action.REPEAT:
+            progress = replace(progress, repeats_used=progress.repeats_used + 1)
+            say = (
+                "I missed that. Could you say it again?"
+                if proposal.clarify
+                else f"Sure. {progress.last_asked}"
+            )
+            return Decision(action, say, progress, overridden)
+        case Action.NEXT_QUESTION:
+            index = progress.question_index + 1
+            question = script.questions[index].text
+            progress = Progress(question_index=index, last_asked=question)
+            return Decision(action, _next_question_line(question), progress, overridden)
+        case Action.END:
+            return Decision(action, CLOSING, progress, overridden)
+
+
+def _allowed_action(script: Script, progress: Progress, proposal: Proposal, remaining: float) -> Action:
+    action = proposal.action
+    if remaining <= 0:
+        return Action.END
+    if action is Action.PROBE and (
+        not proposal.probe.strip()
+        or progress.probes_used >= MAX_PROBES_PER_QUESTION
+        or remaining
+        < PROBE_MIN_SECONDS + NEW_QUESTION_MIN_SECONDS * (len(script.questions) - progress.question_index - 1)
+    ):
+        action = Action.NEXT_QUESTION
+    if action is Action.REPEAT and progress.repeats_used >= MAX_REPEATS_PER_QUESTION:
+        action = Action.NEXT_QUESTION
+    if action is Action.NEXT_QUESTION and (
+        progress.question_index + 1 >= len(script.questions) or remaining < NEW_QUESTION_MIN_SECONDS
+    ):
+        action = Action.END
+    return action

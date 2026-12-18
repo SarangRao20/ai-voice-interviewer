@@ -1,0 +1,111 @@
+.page {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem 4rem;
+  display: grid;
+  gap: 2rem;
+}
+
+.page nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.page h1 {
+  font-size: 1.5rem;
+}
+
+.empty {
+  color: var(--muted);
+}
+
+.roles {
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.roles li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.roles li > div {
+  flex: 1 1 16rem;
+}
+
+.roles h3 {
+  font-size: 1rem;
+}
+
+.roles p {
+  color: var(--muted);
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+}
+
+.form h2 {
+  font-size: 1.15rem;
+}
+
+.form label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.form textarea {
+  font: inherit;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  resize: vertical;
+}
+
+.form fieldset {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: stretch;
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.form fieldset button,
+.form > button {
+  justify-self: start;
+}
+
+.form legend {
+  padding: 0 0.4rem;
+  font-weight: 600;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 10rem;
+  gap: 1rem;
+}
+
+.error {
+  min-height: 1.5rem;
+  color: var(--danger);
+}
+
+.form .primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+@media (max-width: 36rem) {
+  .row {
+    grid-template-columns: 1fr;
+  }
+}
