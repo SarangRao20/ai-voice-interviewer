@@ -4,7 +4,9 @@ import json
 from collections.abc import AsyncIterator
 from typing import Self
 
-from websockets.asyncio.client import ClientConnection, connect
+from websockets.asyncio.client import ClientConnection
+
+from app.voice.connection import open_socket
 
 URL = "wss://api.vachana.ai/stt/v3/stream"
 SAMPLE_RATE = 16_000
@@ -28,7 +30,7 @@ class GnaniStt:
         self._socket: ClientConnection | None = None
 
     async def __aenter__(self) -> Self:
-        self._socket = await connect(URL, additional_headers=self._headers, max_size=None)
+        self._socket = await open_socket(URL, self._headers)
         try:
             ready = json.loads(await self._socket.recv())
             if ready.get("type") != "connected":

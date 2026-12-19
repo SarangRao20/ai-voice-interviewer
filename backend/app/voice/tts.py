@@ -8,7 +8,9 @@ import base64
 import json
 from collections.abc import AsyncIterator
 
-from websockets.asyncio.client import ClientConnection, connect
+from websockets.asyncio.client import ClientConnection
+
+from app.voice.connection import open_socket
 
 URL = "wss://api.vachana.ai/api/v1/tts"
 
@@ -34,7 +36,7 @@ class GnaniTts:
 
     async def connect(self) -> None:
         if self._socket is None:
-            self._socket = await connect(URL, additional_headers=self._headers, max_size=None)
+            self._socket = await open_socket(URL, self._headers)
 
     async def close(self) -> None:
         socket, self._socket = self._socket, None
