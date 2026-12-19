@@ -16,7 +16,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script dangerouslySetInnerHTML={{ __html: `try{const t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch{}` }} />
       </head>
-      <body>{children}</body>
+      {/* Extensions such as Grammarly add attributes to the body before React loads. */}
+      <body suppressHydrationWarning>{children}</body>
     </html>
   );
 }
