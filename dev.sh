@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 
 if [[ ! -f backend/.env ]]; then
   (umask 077 && cp -n backend/.env.example backend/.env)
-  echo "Created backend/.env. Add GNANI_API_KEY and GOOGLE_API_KEY before running a voice interview."
+  echo "Created backend/.env. Add GNANI_API_KEY before running a voice interview."
 fi
 
 ./scripts/dev-db.sh

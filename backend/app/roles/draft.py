@@ -1,13 +1,10 @@
 """First-draft questions for a new role, which the recruiter edits before sharing."""
 
-import asyncio
 import logging
 
-from google import genai
-from google.genai import types
 from pydantic import BaseModel
 
-from app.config import settings
+from app.interview import evon
 
 log = logging.getLogger(__name__)
 
@@ -22,6 +19,9 @@ one or two plain sentences, at most 30 words. For each give a short skill name a
 points a strong answer covers, one per line. Write the points so they apply to whatever project the
 candidate chooses to talk about, naming no particular system. Never ask about age, gender, family, religion, caste, health,
 nationality or other personal matters.
+
+Reply with one JSON object and nothing else:
+{{"questions":[{{"criterion":"","text":"","expectation":"first point\\nsecond point"}}]}}
 """
 
 
@@ -44,18 +44,14 @@ async def write_questions(title: str, description: str, minutes: int) -> list[di
     """Empty when the model could not be reached."""
     count = count_for(minutes)
     try:
-        async with asyncio.timeout(TIMEOUT_SECONDS), genai.Client().aio as client:
-            reply = await client.models.generate_content(
-                model=settings.agent_model,
-                contents=f"Role: {title}\nJob description: {description or 'not given'}",
-                config=types.GenerateContentConfig(
-                    system_instruction=INSTRUCTION.format(count=count),
-                    response_mime_type="application/json",
-                    response_schema=Draft,
-                    temperature=0.8,
-                ),
-            )
-        found = Draft.model_validate_json(reply.text).questions
+        reply = await evon.ask(
+            INSTRUCTION.format(count=count),
+            f"Role: {title}\nJob description: {description or 'not given'}",
+            TIMEOUT_SECONDS,
+            max_tokens=2000,
+            temperature=0.7,
+        )
+        found = Draft.model_validate_json(reply).questions
     except Exception:
         log.exception("could not write questions for the role")
         return []

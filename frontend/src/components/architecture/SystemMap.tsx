@@ -15,7 +15,7 @@ const BOXES: Box[] = [
   { id: "review", x: 420, y: 175, w: 295, h: 40, title: "Review: quotes checked word for word" },
   { id: "stt", x: 800, y: 0, w: 170, h: 52, title: "Gnani STT", note: "streaming" },
   { id: "tts", x: 800, y: 64, w: 170, h: 52, title: "Gnani TTS", note: "two sockets" },
-  { id: "llm", x: 800, y: 128, w: 170, h: 52, title: "Gemini Flash-Lite", note: "via Google ADK" },
+  { id: "llm", x: 800, y: 128, w: 170, h: 52, title: "Gnani Evon", note: "via Google ADK" },
   { id: "pg", x: 800, y: 215, w: 170, h: 52, title: "PostgreSQL", note: "checkpoint per turn" },
   { id: "redis", x: 800, y: 279, w: 170, h: 46, title: "Redis", note: "sign-in, rate limits" },
 ];
@@ -41,7 +41,7 @@ export function SystemMap() {
           <desc id="map-desc">
             Both browsers reach one server through Caddy. Caddy sends pages to Next.js and the WebSocket and API to FastAPI.
             Inside FastAPI, the call session, turn taking, the interview agent and the rules engine run each call. FastAPI
-            talks to Gnani speech-to-text, Gnani text-to-speech, Gemini through Google ADK, PostgreSQL and Redis.
+            talks to Gnani speech-to-text, Gnani text-to-speech, Gnani Evon through Google ADK, PostgreSQL and Redis.
           </desc>
           {LINKS.map((link) => (
             <g key={link.d}>

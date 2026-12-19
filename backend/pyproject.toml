@@ -9,6 +9,7 @@ dependencies = [
     "google-adk>=2.17.1",
     "httpx",
     "pydantic-settings",
+    "pypdf>=7.4.2",
     "redis",
     "uvicorn[standard]",
 ]

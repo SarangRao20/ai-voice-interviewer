@@ -1,4 +1,4 @@
-from app.interview.analysis import Answer, Finding, Reading, verified
+from app.interview.analysis import Answer, Finding, Reading, parse, verified
 from app.voice.keyterms import keyterms
 
 QUESTIONS = [{"id": "q1", "expectation": "Cause.\nFix."}]
@@ -36,3 +36,8 @@ def test_the_recogniser_listens_for_this_interviews_names(script):
 
     terms = keyterms(replace(script, profile="Built billing on FastAPI and ClickHouse."))
     assert terms[:2] == ["FastAPI", "ClickHouse"] and "cache" in terms
+
+
+def test_one_malformed_entry_does_not_lose_the_analysis():
+    reading = parse('{"summary":"Fine.","answers":[{"turn":"t2"}],"findings":[{"question":"q1","point":1}]}')
+    assert (reading.summary, reading.answers, reading.findings) == ("Fine.", [], [])

@@ -16,7 +16,7 @@ const x = (ms: number) => LEFT + (ms / SCALE_END) * WIDTH;
 
 type Bar = { row: number; from: number; to: number; tone: "quiet" | "plain" | "mark"; label: string };
 
-const ROWS = ["Candidate", "Gnani STT", "Turn taking", "Gemini (ADK)", "Gnani TTS"];
+const ROWS = ["Candidate", "Gnani STT", "Turn taking", "Evon (ADK)", "Gnani TTS"];
 
 const BARS: Bar[] = [
   { row: 0, from: -400, to: 0, tone: "plain", label: "" },

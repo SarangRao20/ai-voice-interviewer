@@ -19,7 +19,7 @@ from app.voice.providers import gnani_providers
 async def lifespan(app: FastAPI):
     app.state.pool = await connect(settings.database_url)
     app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
-    app.state.agent = InterviewAgent(settings.agent_model, settings.agent_timeout_seconds, backup=evon.ask if settings.gnani_api_key else None)
+    app.state.agent = InterviewAgent(evon.EvonLlm(model=settings.llm_model), settings.agent_timeout_seconds)
     app.state.providers = gnani_providers(settings)
     app.state.live_calls = 0
     yield

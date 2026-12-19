@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     login_window_seconds: int = 15 * 60
 
     # Measured on 2026-12-19: 3.1-flash-lite answered in about 1 s warm; 3.5-flash-lite returned 503s.
-    agent_model: str = "gemini-3.1-flash-lite"
+    # Gnani's model, used for every language task. It is reached with the speech key.
+    llm_model: str = "evon-v3.5"
     # A slow model reply would stall the conversation, so past this the interview moves on.
     agent_timeout_seconds: float = 4.0
 
@@ -29,8 +30,6 @@ class Settings(BaseSettings):
     invite_days: int = 7
 
     gnani_api_key: str = ""
-    # Writes the recruiter's analysis after a call, tried in order.
-    analysis_models: str = "gemini-4-helium,gemini-3.6-flash,gemini-3.5-flash,evon-v3.5"
     stt_model: str = "prisma-v3.0"
     # One locale only, despite the docs; indic-auto handles Hindi-English mixing (docs/providers.md).
     stt_languages: str = "indic-auto"

@@ -49,12 +49,13 @@ ROMANISED_HINDI = re.compile(
 # A quote shorter than this shows nothing: "the" must not support an expected point.
 MIN_QUOTE_WORDS = 2
 MIN_QUOTE_CHARS = 8
+LONG_QUOTE = 8
 
 
 def interpret(
     observation: Observation, question: Question, turns: list[Turn], introducing: bool = False
 ) -> Proposal:
-    intent = observation.intent
+    intent = _checked_intent(observation.intent, turns[-1].text if turns else "")
     nervous = observation.mood == "nervous"
     if introducing and intent in ("answer", "brush_off", "unsure", "skip"):
         return Proposal(action=Action.NEXT_QUESTION, ack=_acknowledgement(observation.ack), nervous=nervous)
@@ -90,17 +91,21 @@ def interpret(
             turn
             and substantial(item.quote)
             and item.reason.strip()
-            # One quote cannot show two different points.
-            and (item.quote.strip() not in used or item.point in findings)
+            and not non_answer(item.quote)
+            # A short quote cannot show two different points; a long sentence may well cover both.
+            and (item.quote.strip() not in used or item.point in findings or len(item.quote.split()) > LONG_QUOTE)
         ):
             used.add(item.quote.strip())
             findings[item.point] = item.model_dump() | {"turn": turn}
 
     probe = observation.probe.strip()
+    complete = len(findings) == len(points) and all(f["result"] == "supported" for f in findings.values())
     grounded = _plain(observation.basis) and _plain(observation.basis) in _plain(turns[-1].text)
-    action = Action.PROBE if grounded and 0 < len(probe.split()) <= 25 else Action.NEXT_QUESTION
-    if probe and not _english(probe):
-        probe = PLAIN_PROBE
+    usable = 0 < len(probe.split()) <= 25 and _english(probe) and (grounded or "you" in probe.casefold())
+    if not usable:
+        # Something is still open and the model gave nothing to ask: ask for more, plainly.
+        probe = "" if complete else PLAIN_PROBE
+    action = Action.PROBE if probe else Action.NEXT_QUESTION
     return Proposal(
         action=action,
         probe=probe,
@@ -111,6 +116,30 @@ def interpret(
         ack=_acknowledgement(observation.ack),
         nervous=nervous,
     )
+
+
+# Short replies whose meaning is not in doubt, checked in code because the model can misread them.
+BRUSH_OFF = re.compile(r"\b(really|very|so|too|pretty) easy\b|\bit was easy\b|\bwhatever\b|\bnothing much\b", re.IGNORECASE)
+UNSURE = re.compile(r"\bidk\b|\bi (do not|don't) know\b|\bno idea\b|\bpata nahi\b|पता नहीं", re.IGNORECASE)
+ASKS_AGAIN = re.compile(r"repeat|again|say that|the question|pardon|sorry|huh|what\?|hear|sunai|phir|dobara|फिर|दोबारा", re.IGNORECASE)
+SHORT_WORDS = 10
+
+
+def non_answer(text: str) -> bool:
+    """A short "idk" or "it was easy" is never evidence of anything."""
+    return len(text.split()) <= SHORT_WORDS and bool(UNSURE.search(text) or BRUSH_OFF.search(text))
+
+
+def _checked_intent(intent: str, said: str) -> str:
+    if len(said.split()) <= SHORT_WORDS:
+        if UNSURE.search(said):
+            return "unsure"
+        if BRUSH_OFF.search(said):
+            return "brush_off"
+    # Without any request in it, "repeat" would replay the question at someone who answered it.
+    if intent == "repeat" and not ASKS_AGAIN.search(said):
+        return "answer"
+    return intent
 
 
 def _said_in(quote: str, cited: int, turns: list[Turn]) -> int | None:
@@ -129,6 +158,8 @@ def _said_in(quote: str, cited: int, turns: list[Turn]) -> int | None:
 def _acknowledgement(text: str) -> str:
     """A long or questioning "acknowledgement" would compete with the next question."""
     ack = " ".join(text.split())
+    if ack.startswith(("I ", "I'", "We ", "My ")):
+        return ""  # speaking as the candidate
     return ack if len(ack.split()) <= 15 and "?" not in ack and _english(ack) else ""
 
 

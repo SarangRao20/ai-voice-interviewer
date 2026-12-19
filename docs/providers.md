@@ -29,7 +29,7 @@ Docs: https://docs.gnani.ai/api/STT/stt-websocket.md
 - Transcript arrived about 1.7 s after the speech ended (silence threshold 500 ms plus processing);
   the service reported 0.7 to 1.0 s of processing.
 
-## Gemini via Google ADK
+## Gemini via Google ADK (earlier choice, no longer used)
 
 - `gemini-3.1-flash-lite`: about 2.1 s for the first call, 1.0 s after that; probed the missing
   point (what happens after a role is revoked) as intended.
@@ -82,3 +82,5 @@ The second run refreshed the candidate tab, re-enabled the microphone and interr
 - With only a JSON schema the reply was once padded with blank lines until it was unusable. Writing the
   shape into the prompt worked; it still sometimes adds an empty finding, which we drop.
 - Free and pay-as-you-go limits from the docs: 1 request a second, 1 at a time, 100,000 tokens a day.
+- Checked before making Evon the only model: with placeholders in the prompt it copied them back
+  (`"result": "supported|partial"`, empty intent). A worked example fixed that.

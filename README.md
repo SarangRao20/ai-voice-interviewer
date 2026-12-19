@@ -89,8 +89,8 @@ interviews consistent between candidates and hard to talk your way around.
 - **Technical words.** The recogniser is given the role's and resume's names plus common technical
   terms as `keyterms`. On one recording it heard *"a cash was never evicted"* without them and
   *"cache"* with them. Turns that are only *"umm"* are ignored.
-- **Two models.** Gemini interprets the answers. Gnani's Evon replies to the introduction, takes over a
-  turn when Gemini fails or is out of quota, and is the last choice for the analysis after the call.
+- **One model, Gnani's Evon.** It reads each answer, writes the questions for a new role or a resume, and
+  writes the analysis after the call. Gnani's speech services and model share one key.
 - **Interruptions and repeats.** Speaking over the interviewer lowers its voice within about 0.2 s.
   The rest of the reply is cancelled once that speech lasts 0.6 s or turns out to hold words, so a cough
   or a *"hmm"* does not cut a question in half. *"Can you repeat the question?"* is handled by code, so
@@ -107,9 +107,10 @@ interviews consistent between candidates and hard to talk your way around.
 - **Every quote is verified.** A finding counts only if its quote appears word for word in a
   candidate turn ([`assessment.py`](backend/app/interview/assessment.py)). Anything else is dropped,
   as are one-word quotes and a second point resting on the same quote.
-- **Style checked.** The same two-point answer written plainly, in broken English, polished, in
-  Hinglish and in Hindi got the same two points in all 15 runs, and a fluent answer with no substance
-  got none. One question and one model, so a smoke test and not a validation.
+- **Style checked.** The analysis found the same two points in the same answer written plainly, polished,
+  in Hinglish and in broken English (one point rated partial there), and none in a fluent answer with no
+  substance. One question, three runs each: a smoke test and not a validation. The faster reading
+  during the call still misses the second point in some long single-sentence answers.
 - **Missing evidence is not a fail.** Partly met, Incorrect (with the specific claim that was wrong)
   and Not assessed (question never reached, audio unusable) are kept apart, so a recruiter can see
   *why* a criterion has no rating.
@@ -149,7 +150,7 @@ flowchart LR
     RD[(Redis<br/>sessions,<br/>sign-in limits)]
     STT[Gnani STT<br/>streaming]
     TTS[Gnani TTS<br/>streaming]
-    LLM[Gemini<br/>via Google ADK]
+    LLM[Gnani Evon<br/>via Google ADK]
 
     C -- WebSocket /ws --> Caddy
     R -- HTTPS --> Caddy
@@ -169,7 +170,7 @@ sequenceDiagram
     participant B as Browser
     participant S as Session (FastAPI)
     participant STT as Gnani STT
-    participant M as Gemini (ADK)
+    participant M as Evon (ADK)
     participant E as Engine (code)
     participant TTS as Gnani TTS
 
@@ -198,7 +199,7 @@ concurrent-socket quota and the model's rate limit, not this service.
 | --- | --- |
 | Frontend | Next.js 16, React 19, TypeScript, CSS modules |
 | Backend | Python 3.13, FastAPI, asyncpg |
-| AI agent | Google ADK with Gemini 3.1 Flash-Lite, structured output |
+| AI agent | Google ADK running Gnani Evon v3.5, JSON replies checked by code |
 | Speech | Gnani streaming STT (`indic-auto`, handles Hindi-English mixing) and streaming TTS |
 | Data | PostgreSQL (JSONB checkpoints), Redis (sessions, sign-in rate limits) |
 | Auth | Argon2 password hashes, HTTP-only session cookies |
@@ -258,7 +259,7 @@ a [Gnani](https://gnani.ai) API key and a Google AI Studio key.
 
 Open http://localhost:3000. The launcher starts local Postgres and Redis, installs the locked
 dependencies, and runs FastAPI and Next.js. On first use it creates `backend/.env` from the example.
-Set `GNANI_API_KEY` and `GOOGLE_API_KEY` there and restart the launcher for live voice.
+Set `GNANI_API_KEY` there and restart the launcher for live voice.
 Ctrl+C stops both app servers. To also stop Postgres and Redis, run `./scripts/dev-db.sh stop`.
 
 Sign up at `/login`, create a role, and open its candidate link in another browser profile.
@@ -282,7 +283,7 @@ Caddy gets a certificate for it automatically.
 
 ```sh
 cd deploy
-cp .env.example .env                     # DOMAIN, POSTGRES_PASSWORD, GNANI_API_KEY, GOOGLE_API_KEY
+cp .env.example .env                     # DOMAIN, POSTGRES_PASSWORD, GNANI_API_KEY
 docker compose --env-file .env up -d --build
 ```
 
@@ -307,9 +308,11 @@ is a key used only for deploys. `VM_KNOWN_HOSTS` pins the VM's host key.
 
 Known gaps, stated plainly:
 
-- **Model variance.** Gemini Flash-Lite usually decides in about a second but occasionally takes
-  several. After 4 s the interviewer moves on, and that answer is shown as Not assessed rather than
-  guessed at.
+- **Model allowance.** Evon's free plan allows one request at a time and 100,000 tokens a day, a
+  handful of interviews. Past that the interviewer stops following up and moves through the questions.
+  Running many interviews needs a paid plan.
+- **Analysis after the call.** Evon sometimes misses a point or rates a claim generously, so the
+  transcript stays beside every rating.
 - **Long silences.** Gnani closes a recognition session after 60 seconds without speech. The call
   drops and the candidate has to press Reconnect; the interview resumes from its checkpoint, but it is
   an interruption they notice.

@@ -6,6 +6,7 @@ import time
 from app.config import settings
 from app.interview.agent import InterviewAgent
 from app.interview.domain import Progress, Question, Script, Turn
+from app.interview.evon import EvonLlm
 
 SCRIPT = Script(
     role="Backend Engineer",
@@ -23,7 +24,7 @@ ANSWER = "The role was in the JWT. Actually no, the JWT only had the user ID. Th
 
 
 async def main() -> None:
-    agent = InterviewAgent(settings.agent_model, settings.agent_timeout_seconds)
+    agent = InterviewAgent(EvonLlm(), settings.agent_timeout_seconds)
     transcript = [Turn("interviewer", SCRIPT.questions[0].text), Turn("candidate", ANSWER)]
     for attempt in ("cold", "warm"):
         started = time.perf_counter()

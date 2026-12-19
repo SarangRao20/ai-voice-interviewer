@@ -95,3 +95,20 @@ def test_a_miscounted_turn_does_not_lose_real_evidence(script):
     finding = Finding(point=1, turn=1, quote="check the database", result="supported", reason="Evidence.")
     result = interpret(Observation(intent="answer", findings=[finding]), script.questions[0], turns)
     assert [f["turn"] for f in result.findings] == [2]
+
+
+def test_a_long_sentence_can_show_two_points_and_idk_shows_none(script):
+    from dataclasses import replace
+
+    two_points = replace(script.questions[0], expectation="Cause.\nFix.")
+    long = "We found the cache never expired entries so we added a size limit."
+    turns = [Turn("candidate", "idk, it was easy."), Turn("candidate", long)]
+
+    def shown(quote):
+        findings = [
+            Finding(point=i, turn=1, quote=quote, result="supported", reason="Evidence.") for i in (1, 2)
+        ]
+        return interpret(Observation(intent="answer", findings=findings), two_points, turns).findings
+
+    assert len(shown(long)) == 2
+    assert shown("idk, it was easy.") == []
