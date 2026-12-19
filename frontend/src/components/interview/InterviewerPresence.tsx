@@ -46,12 +46,9 @@ export function InterviewerPresence({ status, voiceLevel, micLevel }: Props) {
         <span className={styles.core} />
         <span className={styles.ring} />
       </div>
-      <div className={styles.nameplate}>
-        <span>AI Interviewer</span>
-        <span className={styles.state} data-status={status} role="status">
-          {STATE_LABELS[status]}
-        </span>
-      </div>
+      <p className={styles.state} data-status={status} role="status">
+        {STATE_LABELS[status]}
+      </p>
     </section>
   );
 }

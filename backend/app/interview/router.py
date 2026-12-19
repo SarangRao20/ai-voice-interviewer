@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, StringConstraints
 
-from app.interview import repository
+from app.interview import repository, resume
 from app.roles.schemas import Email
 
 router = APIRouter(prefix="/api/public/roles/{token}")
@@ -79,3 +79,31 @@ async def resume_status(token: str, interview_id: UUID, request: Request):
     if not row:
         raise HTTPException(404, "Interview not found")
     return dict(row)
+
+
+@router.post("/interviews/{interview_id}/resume")
+async def add_resume(token: str, interview_id: UUID, request: Request):
+    """The raw PDF as the request body. Accepted once, before the call starts."""
+    role = await _role(request, token)
+    pool = request.app.state.pool
+    waiting = "SELECT 1 FROM interviews WHERE id=$1 AND role_id=$2 AND status='consented' AND questions IS NULL"
+    if not await pool.fetchval(waiting, interview_id, role["id"]):
+        raise HTTPException(409, "A resume can only be added once, before the interview starts.")
+    pdf = bytearray()
+    async for chunk in request.stream():
+        pdf += chunk
+        if len(pdf) > resume.MAX_BYTES:
+            raise HTTPException(413, "The resume must be under 2 MB.")
+    if not pdf.startswith(b"%PDF-"):
+        raise HTTPException(415, "Attach the resume as a PDF.")
+    written = await resume.questions_from_resume(
+        bytes(pdf), role["title"], [q["text"] for q in role["questions"]]
+    )
+    if written:
+        # Resume questions warm the candidate up; the role's own follow, the same for everyone.
+        await pool.execute(
+            "UPDATE interviews SET questions=$2 WHERE id=$1 AND status='consented'",
+            interview_id,
+            written + role["questions"],
+        )
+    return {"added": len(written)}

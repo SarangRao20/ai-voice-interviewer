@@ -4,7 +4,6 @@ import type { Caption } from "@/lib/interviewCall";
 import { formatClock } from "@/lib/time";
 import type { InterviewStatus, PublicRole } from "@/lib/types";
 import { InterviewerPresence } from "./InterviewerPresence";
-import { ThemeToggle } from "@/components/workspace/ThemeToggle";
 import styles from "./room.module.css";
 
 interface Props {
@@ -33,63 +32,43 @@ export function InterviewRoom(props: Props) {
     .slice(0, 2)
     .toUpperCase();
 
+  const total = Number(progress.split(" of ")[1] ?? 0);
+  const current = Number(progress.match(/\d+/)?.[0] ?? 0);
+
   return (
     <div className={styles.room}>
       <header className={styles.topbar}>
         <span className={styles.live}>{role.title} interview</span>
-        <span className={styles.meta}>
-          {progress && <span>{progress}</span>}
-          <ThemeToggle /><time aria-label="Time left">{formatClock(remaining)}</time>
+        <span className={styles.progress} role="img" aria-label={progress || "Starting"}>
+          {Array.from({ length: total }, (_, index) => (
+            <i key={index} data-state={index + 1 < current ? "done" : index + 1 === current ? "now" : "next"} />
+          ))}
         </span>
+        <time aria-label="Time left">{formatClock(remaining)}</time>
       </header>
 
       <main className={styles.stage}>
-        <div className={styles.primary}>
-          <InterviewerPresence status={status} voiceLevel={props.voiceLevel} micLevel={muted ? 0 : micLevel} />
-          {captions && caption && (
-            <p className={styles.caption} data-speaker={caption.speaker} aria-live="polite">
-              <span>{caption.speaker === "interviewer" ? "Interviewer" : "You"}</span>
-              {caption.text}
-            </p>
-          )}
-        </div>
-
-        <aside className={styles.side}>
-          <section className={styles.questionCard} aria-label="Current question">
-            <h1>{question || "The interviewer will introduce the interview."}</h1>
-            <ul className={styles.tips}>
-              <li>Take your time. A pause is fine.</li>
-              <li>Say &ldquo;repeat the question&rdquo; whenever you need it.</li>
-              <li>You can interrupt the interviewer by speaking.</li>
-              <li>Answer in English, Hindi, or a mix.</li>
-            </ul>
-          </section>
-          <section className={styles.you} aria-label="You">
-            <span
-              className={styles.avatar}
-              style={{ "--mic": muted ? 0 : micLevel } as React.CSSProperties}
-              aria-hidden="true"
-            >
-              {initials || "You"}
-            </span>
-            <span>
-              {candidate || "You"} <span className={styles.muted}>(you)</span>
-            </span>
-            {muted && <span className={styles.mutedBadge}>Muted</span>}
-          </section>
-        </aside>
+        <InterviewerPresence status={status} voiceLevel={props.voiceLevel} micLevel={muted ? 0 : micLevel} />
+        {/* Keyed so each new question fades in. */}
+        <h1 key={question} className={styles.question}>{question || "Joining the room…"}</h1>
+        <p className={styles.said} aria-live="polite">
+          {captions && caption?.speaker === "candidate" ? caption.text : ""}
+        </p>
       </main>
 
       <footer className={styles.controls}>
-        <button aria-pressed={muted} onClick={() => props.onMute(!muted)}>
-          {muted ? "Unmute" : "Mute"}
-        </button>
-        <button aria-pressed={captions} onClick={() => setCaptions(!captions)}>
-          Captions {captions ? "on" : "off"}
-        </button>
-        <button className={styles.leave} disabled={status === "ending"} onClick={props.onEnd}>
-          End interview
-        </button>
+        <span className={styles.you}>
+          <span className={styles.avatar} style={{ "--mic": muted ? 0 : micLevel } as React.CSSProperties} aria-hidden="true">
+            {initials || "You"}
+          </span>
+          <span>{candidate || "You"}</span>
+        </span>
+        <span className={styles.buttons}>
+          <button aria-pressed={muted} onClick={() => props.onMute(!muted)}>{muted ? "Unmute" : "Mute"}</button>
+          <button aria-pressed={captions} onClick={() => setCaptions(!captions)}>Captions</button>
+          <button className={styles.leave} disabled={status === "ending"} onClick={props.onEnd}>End interview</button>
+        </span>
+        <span className={styles.hint}>You can interrupt, or ask to hear it again.</span>
       </footer>
     </div>
   );

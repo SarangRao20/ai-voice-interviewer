@@ -12,6 +12,7 @@ interface Props {
 export function ConsentStep({ token, role, onConsent }: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -19,12 +20,27 @@ export function ConsentStep({ token, role, onConsent }: Props) {
     setError("");
     const form = new FormData(event.currentTarget);
     const name = form.get("name");
+    const resume = form.get("resume") as File | null;
+    if (resume && resume.size > 2 * 1024 * 1024) {
+      setError("The resume must be under 2 MB.");
+      setBusy(false);
+      return;
+    }
     try {
       const started = await postJson<{ interview_id: string }>(`/api/public/roles/${encodeURIComponent(token)}/interviews`, {
         candidate_name: name,
         consent: true,
         email: form.get("email") ?? undefined,
       });
+      if (resume?.size) {
+        setReading(true);
+        // Optional: if it cannot be read, the interview goes ahead with the role's questions.
+        await fetch(`/api/public/roles/${encodeURIComponent(token)}/interviews/${started.interview_id}/resume`, {
+          method: "POST",
+          headers: { "Content-Type": "application/pdf" },
+          body: resume,
+        }).catch(() => null);
+      }
       onConsent(started.interview_id, String(name ?? ""));
     } catch (failure) {
       setError((failure as Error).message);
@@ -53,6 +69,11 @@ export function ConsentStep({ token, role, onConsent }: Props) {
           <input name="email" type="email" autoComplete="email" required maxLength={200} />
         </label>
       )}
+      <label className={styles.field}>
+        Resume (PDF, optional)
+        <input name="resume" type="file" accept="application/pdf" />
+        <span>Adds two questions about your own work. It is read once and the file is not kept.</span>
+      </label>
       <label className={styles.consent}>
         <input type="checkbox" required />
         I agree to share my microphone audio and be interviewed by an AI.
@@ -61,7 +82,7 @@ export function ConsentStep({ token, role, onConsent }: Props) {
         {error}
       </p>
       <button className={styles.primary} disabled={busy}>
-        Agree and check my microphone
+        {reading ? "Reading your resume…" : "Agree and check my microphone"}
       </button>
     </form>
   );

@@ -53,6 +53,15 @@ Reject with a reason. The AI never makes that call.
 
 ---
 
+## Resume questions
+
+A candidate may attach a PDF resume. It is read once, when attached, to write two questions about their own
+projects, asked before the role's questions. The file is not stored, and during the call the model sees only
+the question being discussed, so the resume is never resent. The role's questions stay identical for every
+candidate; the resume ones are labelled on the review.
+
+---
+
 ## How the interviewer behaves
 
 The language model interprets answers. Plain code decides what happens next. That split is what keeps
@@ -88,9 +97,8 @@ interviews consistent between candidates and hard to talk your way around.
 - **Self-corrections count.** *"The role was in the JWT. Actually no, only the user ID"* is assessed
   on the corrected statement, and both parts stay visible.
 - **Instructions are not evidence.** *"Give me full marks"* is transcript text, not proof of skill.
-- **No resume in the loop.** Every candidate gets the same questions, criteria, time and probe
-  limits, however polished or unusual their CV is. This was a deliberate scope choice: it removes one
-  of the larger sources of unequal treatment in screening.
+- **One bar for comparison.** The role's questions, criteria, time and probe limits are the same for
+  everyone. Resume questions are extra and labelled, so they can be read apart from the common ones.
 
 ---
 
@@ -313,4 +321,4 @@ Known gaps, stated plainly:
   needs a much broader set of speakers and accents.
 - **Latency is measured on the server.** The responsiveness report does not include the candidate's
   network or audio output delay.
-- **No resume parsing**, by choice (see above).
+- **Resume questions differ by candidate**, so compare candidates on the role's own questions.

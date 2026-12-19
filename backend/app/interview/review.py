@@ -87,7 +87,7 @@ async def completed(request: Request, user: CurrentUser):
 @router.get("/{interview_id}")
 async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
     row = await request.app.state.pool.fetchrow(
-        "SELECT r.title, r.questions, i.candidate_name, i.candidate_email, i.checkpoint, i.decision, "
+        "SELECT r.title, COALESCE(i.questions, r.questions) AS questions, i.candidate_name, i.candidate_email, i.checkpoint, i.decision, "
         "extract(epoch FROM i.ended_at-i.started_at)::int AS duration FROM interviews i "
         "JOIN roles r ON r.id=i.role_id WHERE i.id=$1 AND r.owner_id=$2 AND i.status='ended'",
         interview_id,
