@@ -301,6 +301,8 @@ class InterviewSession:
         self._closing = decision.action is Action.END
         await self._record(Turn("interviewer", decision.say))
         reply = self._records[-1]
+        if decision.action is Action.PROBE:
+            reply["followUp"] = True
         if decision.action in (Action.NEXT_QUESTION, Action.PROBE):
             await self._announce_question()
         spoke_at = await self._say(

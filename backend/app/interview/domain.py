@@ -56,6 +56,9 @@ class Proposal(BaseModel):
 
     findings: list[dict] = Field(default_factory=list)
     assessed: bool = False
+    # Every point shown, or how much was: the engine uses these to decide whether another follow-up helps.
+    complete: bool = False
+    coverage: float | None = None
     clarify: bool = False
     # A few words showing the answer was heard, and the same question in simpler words.
     ack: str = ""

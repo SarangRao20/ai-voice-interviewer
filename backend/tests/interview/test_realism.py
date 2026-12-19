@@ -41,3 +41,16 @@ def test_greets_by_first_name(script):
     from dataclasses import replace
 
     assert opening(replace(script, candidate="Asha Verma")).say.startswith("Hi Asha,")
+
+
+def test_follow_ups_depend_on_how_deep_the_answer_was(script):
+    def action(progress, **answer):
+        proposal = Proposal(action=Action.PROBE, probe="What if it failed?", **answer)
+        return next_move(script, progress, proposal, 10).action
+
+    fresh, asked_once = Progress(), Progress(probes_used=1)
+    assert action(fresh, complete=True) is Action.PROBE
+    assert action(fresh, complete=True, nervous=True) is Action.NEXT_QUESTION
+    assert action(asked_once, complete=True) is Action.NEXT_QUESTION
+    assert action(asked_once, coverage=0.0) is Action.NEXT_QUESTION
+    assert action(asked_once, coverage=0.5) is Action.PROBE

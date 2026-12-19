@@ -81,7 +81,15 @@ export interface HiringDecision {
   note: string;
 }
 
+export interface Score {
+  value: number;
+  low: number;
+  high: number;
+  points: number;
+}
+
 export interface Review {
+  score?: Score | null;
   id?: string;
   decision?: HiringDecision | null;
   role: string;

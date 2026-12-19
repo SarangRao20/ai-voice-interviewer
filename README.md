@@ -55,10 +55,10 @@ Reject with a reason. The AI never makes that call.
 
 ## Resume questions
 
-A candidate may attach a PDF resume. It is read once, when attached, into a profile of about 120 words and
-four questions about their own projects: one to warm up, three after the role's questions. The file is not
-stored or resent; during the call the model sees only that short profile and the current question. The role's questions stay identical for every
-candidate; the resume ones are labelled on the review.
+A candidate may attach a PDF resume. It is read once, when attached, into a profile of about 120 words,
+one warm-up and two further questions about their projects, and a rewording of each role question around
+their own work. Skill and expected points stay the same for everyone. The file is not stored or resent;
+during the call the model sees only that short profile and the current question.
 
 ---
 
@@ -73,7 +73,7 @@ interviews consistent between candidates and hard to talk your way around.
 - **One purposeful follow-up.** After an answer, the model reports which of the recruiter's points
   the candidate supported, with quotes. If an important point is missing and there is time, the
   interviewer asks one neutral follow-up built on the candidate's own words, then moves on. At most
-  two follow-ups and one repeat per question.
+  two follow-ups and one repeat per question. A complete answer gets at most one harder follow-up.
 - **Time for every question.** A follow-up is only allowed if enough time remains for it *and* for the
   questions not yet asked. A short but complete answer is never probed just for being short.
 - **Knows when you are done talking.** The speech recogniser closes a segment after 250 ms of silence,
@@ -101,6 +101,13 @@ interviews consistent between candidates and hard to talk your way around.
   everyone. Resume questions are extra and labelled, so they can be read apart from the common ones.
 
 ---
+
+**Score.** Each expected point of the role's criteria is one observation: supported 1, partial 0.5,
+incorrect or not shown 0, and three quarters of that if it took a follow-up. The score is the mean of a
+Beta(1 + credit, 1 + missed) posterior, shown with its 80% credible interval, so two candidates whose
+ranges overlap widely should not be ranked on the number alone. Questions never reached are left out, as
+are the extra resume questions, which differ by candidate. The model still judges each point; the score
+has not been calibrated against human raters.
 
 ## Latency
 

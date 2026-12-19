@@ -11,7 +11,7 @@ def test_supported_meaning_has_the_same_policy_across_languages(script, answer):
     result = interpret(
         observation, script.questions[0], [Turn("interviewer", "How?"), Turn("candidate", answer)]
     )
-    assert result.action == Action.NEXT_QUESTION
+    assert result.complete and result.coverage == 1
     assert result.findings == [finding.model_dump()]
 
 

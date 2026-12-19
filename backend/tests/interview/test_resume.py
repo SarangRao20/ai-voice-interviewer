@@ -13,8 +13,8 @@ WRITTEN = resume.ResumeQuestions(
 
 
 def test_resume_adds_questions_once_for_that_candidate_only(recruiter, client, monkeypatch):
-    async def fake(pdf, role, asked):
-        return "Built Acme.", resume.as_stored(WRITTEN)
+    async def fake(pdf, role, core):
+        return "Built Acme.", resume.as_stored(WRITTEN), core
 
     monkeypatch.setattr(resume, "read_resume", fake)
     token = recruiter.post("/api/roles", json=ROLE).json()["token"]
@@ -33,3 +33,10 @@ def test_resume_adds_questions_once_for_that_candidate_only(recruiter, client, m
 
     assert texts(mine) == ["What did you cache in Acme?", ROLE["questions"][0]["text"], "How did Acme retry jobs?"]
     assert texts(other) == [ROLE["questions"][0]["text"]]
+
+
+def test_rewording_never_changes_what_is_rated():
+    core = [{"id": "a", "criterion": "Caching", "text": "What would you cache?", "expectation": "Names it."}]
+    found = resume.ResumeQuestions(anchored=[{"id": "a", "question": "In Acme, what did you cache?"}], questions=[])
+    assert resume.anchored(found, core) == [{**core[0], "text": "In Acme, what did you cache?"}]
+    assert resume.anchored(resume.ResumeQuestions(questions=[]), core) == core

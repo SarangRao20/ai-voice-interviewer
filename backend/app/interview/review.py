@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.auth.dependencies import CurrentUser
 from app.interview.followup import thank_candidate
+from app.interview.scoring import estimate, point_credits
 from app.roles.schemas import text
 
 router = APIRouter(prefix="/api/reviews")
@@ -97,13 +98,18 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
         raise HTTPException(404, "Interview not found")
     state = row["checkpoint"]
     turns = state.get("turns", [])
-    criteria = []
+    criteria, credits = [], []
     for question in row["questions"]:
         group = [t for t in turns if t["question"] == question["id"]]
         findings = state.get("assessments", {}).get(question["id"], [])
         if group and group[-1] is turns[-1] and turns[-1]["speaker"] == "candidate":
             findings = []  # The last answer was saved but its interpretation did not finish.
         criteria.append(criterion(question, findings, group))
+        # Only the role's own criteria, which every candidate shares, and only where an answer was judged.
+        judged = question["id"] in state.get("assessments", {}) and (findings or group[-1] is not turns[-1])
+        if judged and not question["criterion"].startswith("Resume:"):
+            points = len([p for p in question["expectation"].splitlines() if p.strip()])
+            credits += point_credits(points, findings, group)
     return {
         "id": interview_id,
         "role": row["title"],
@@ -112,6 +118,7 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
         "durationSeconds": row["duration"] or 0,
         "decision": row["decision"],
         "criteria": criteria,
+        "score": estimate(credits),
         "transcript": turns,
         "responsiveness": responsiveness(turns),
     }

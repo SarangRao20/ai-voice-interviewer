@@ -85,6 +85,10 @@ def _allowed_action(script: Script, progress: Progress, proposal: Proposal, rema
         return Action.END
     if action is Action.PROBE and (
         not proposal.probe.strip()
+        # A strong answer earns one harder question, unless the candidate is nervous.
+        or (proposal.complete and (progress.probes_used > 0 or proposal.nervous))
+        # One follow-up drew nothing out: pressing again would only be grilling.
+        or (progress.probes_used > 0 and proposal.coverage == 0)
         or progress.probes_used >= MAX_PROBES_PER_QUESTION
         or remaining
         < PROBE_MIN_SECONDS + NEW_QUESTION_MIN_SECONDS * (len(script.questions) - progress.question_index - 1)

@@ -62,15 +62,16 @@ def interpret(observation: Observation, question: Question, turns: list[Turn]) -
     complete = len(findings) == len(points) and all(f["result"] == "supported" for f in findings.values())
     probe = observation.probe.strip()
     grounded = _plain(observation.basis) and _plain(observation.basis) in _plain(turns[-1].text)
-    action = (
-        Action.PROBE if not complete and grounded and 0 < len(probe.split()) <= 25 else Action.NEXT_QUESTION
-    )
+    action = Action.PROBE if grounded and 0 < len(probe.split()) <= 25 else Action.NEXT_QUESTION
+    shown = sum({"supported": 1, "partial": 0.5}.get(f["result"], 0) for f in findings.values())
     ack = " ".join(observation.ack.split())
     return Proposal(
         action=action,
         probe=probe,
         findings=list(findings.values()),
         assessed=True,
+        complete=complete,
+        coverage=shown / len(points) if points else None,
         # A long or questioning "acknowledgement" would compete with the next question.
         ack=ack if ack and len(ack.split()) <= 15 and "?" not in ack else "",
         nervous=nervous,
