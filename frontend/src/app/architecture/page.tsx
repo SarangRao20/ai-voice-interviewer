@@ -157,7 +157,7 @@ export default function Architecture() {
       <section className={styles.section}>
         <h2>Surviving a refresh or a redeploy</h2>
         <p>
-          After every turn the session writes the transcript, the current question, the follow-ups used and the
+          After every turn the session writes the transcript, the current question, the follow-ups used, the points shown and the
           interview&rsquo;s deadline to Postgres. A reconnecting tab claims the interview, which stops any older
           connection from writing, and resumes on the same question with the original time left. No answer is recorded
           twice.

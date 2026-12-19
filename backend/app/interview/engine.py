@@ -8,12 +8,19 @@ from dataclasses import replace
 
 from app.interview.domain import Action, Decision, Progress, Proposal, Script
 
-MAX_PROBES_PER_QUESTION = 2
+# A safety cap. Follow-ups normally stop earlier: when everything is shown, or answers stop adding to it.
+MAX_PROBES_PER_QUESTION = 4
+# Past this many, a follow-up is only asked while the later questions keep most of their share of the time.
+USUAL_PROBES = 2
+MAX_DRY_ANSWERS = 2
 MAX_REPEATS_PER_QUESTION = 1
 # No probes in the final stretch: the remaining time goes to questions not yet asked.
 PROBE_MIN_SECONDS = 30
 # Starting a question that cannot be answered in time helps no one.
 NEW_QUESTION_MIN_SECONDS = 45
+
+INTRODUCTION = "Could you tell me a little about yourself?"
+LETS_BEGIN = "Let's begin."
 
 CLOSING = "That's all my questions. Thank you for your time. The hiring team will review your answers."
 TAKE_YOUR_TIME = "Sure, take your time."
@@ -29,16 +36,21 @@ def opening(script: Script) -> Decision:
     minutes = round(script.duration_seconds / 60)
     first = script.questions[0].text
     name = script.candidate.split()[0] if script.candidate.split() else ""
-    say = (
+    hello = (
         f"Hi{' ' + name if name else ''}, I'm the AI interviewer for the {script.role} role. This takes about {minutes} minutes. "
-        f"You can interrupt me or ask me to repeat a question at any time. Here's the first one. {first}"
+        "You can interrupt me or ask me to repeat a question at any time."
     )
+    if script.warm_up:
+        say = f"{hello} Thanks for joining, how are you doing? Before we start, {INTRODUCTION[0].lower()}{INTRODUCTION[1:]}"
+        return Decision(Action.WAIT, say, Progress(introducing=True, last_asked=INTRODUCTION))
+    say = f"{hello} Here's the first one. {first}"
     return Decision(Action.NEXT_QUESTION, say, Progress(last_asked=first))
 
 
 def scripted_lines(script: Script) -> list[str]:
     """Every fixed line after the opening, in the order a call can need them."""
-    return [_next_question_line(script, index) for index in range(1, len(script.questions))] + [CLOSING]
+    first = [script.questions[0].text] if script.warm_up else []
+    return first + [_next_question_line(script, index) for index in range(1, len(script.questions))] + [CLOSING]
 
 
 def _next_question_line(script: Script, index: int) -> str:
@@ -49,6 +61,14 @@ def _next_question_line(script: Script, index: int) -> str:
 
 def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_seconds: float) -> Decision:
     remaining = script.duration_seconds - elapsed_seconds
+    if progress.introducing:
+        return _after_introduction(script, progress, proposal, remaining)
+    if proposal.assessed:
+        progress = replace(
+            progress,
+            dry_answers=0 if proposal.gained else progress.dry_answers + 1,
+            shown=progress.shown | {str(f["point"]): f["result"] for f in proposal.findings},
+        )
     action = _allowed_action(script, progress, proposal, remaining)
     overridden = action is not proposal.action
 
@@ -58,7 +78,12 @@ def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_se
             return Decision(action, TAKE_YOUR_TIME, progress, overridden)
         case Action.PROBE:
             probe = proposal.probe.strip()
-            progress = replace(progress, probes_used=progress.probes_used + 1, last_asked=probe)
+            progress = replace(
+                progress,
+                probes_used=progress.probes_used + 1,
+                last_asked=probe,
+                stretched=progress.stretched or _all_shown(progress, proposal),
+            )
             return Decision(action, probe, progress, overridden, lead)
         case Action.REPEAT:
             progress = replace(progress, repeats_used=progress.repeats_used + 1)
@@ -79,19 +104,35 @@ def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_se
             return Decision(action, CLOSING, progress, overridden)
 
 
+def _after_introduction(script: Script, progress: Progress, proposal: Proposal, remaining: float) -> Decision:
+    """The introduction is never scored or probed: whatever was said, the first question comes next."""
+    if proposal.action is Action.END or remaining <= 0:
+        return Decision(Action.END, CLOSING, progress)
+    if proposal.action is Action.WAIT:
+        return Decision(Action.WAIT, TAKE_YOUR_TIME, progress)
+    if proposal.action is Action.REPEAT and progress.repeats_used < MAX_REPEATS_PER_QUESTION:
+        progress = replace(progress, repeats_used=progress.repeats_used + 1)
+        return Decision(Action.REPEAT, f"Sure. {progress.last_asked}", progress)
+    first = script.questions[0].text
+    warmth = REASSURANCE if proposal.nervous else proposal.ack or "Thanks."
+    return Decision(
+        Action.NEXT_QUESTION, first, Progress(last_asked=first), lead=f"{warmth} {LETS_BEGIN}"
+    )
+
+
 def _allowed_action(script: Script, progress: Progress, proposal: Proposal, remaining: float) -> Action:
     action = proposal.action
     if remaining <= 0:
         return Action.END
     if action is Action.PROBE and (
         not proposal.probe.strip()
-        # A strong answer earns one harder question, unless the candidate is nervous.
-        or (proposal.complete and (progress.probes_used > 0 or proposal.nervous))
-        # One follow-up drew nothing out: pressing again would only be grilling.
-        or (progress.probes_used > 0 and proposal.coverage == 0)
+        # Everything shown earns one harder question, unless the candidate is nervous.
+        or (_all_shown(progress, proposal) and (progress.stretched or proposal.nervous))
+        # Two answers in a row added nothing: that is their limit, and pressing on would only be grilling.
+        or progress.dry_answers >= MAX_DRY_ANSWERS
+        or (proposal.nervous and progress.probes_used >= USUAL_PROBES)
         or progress.probes_used >= MAX_PROBES_PER_QUESTION
-        or remaining
-        < PROBE_MIN_SECONDS + NEW_QUESTION_MIN_SECONDS * (len(script.questions) - progress.question_index - 1)
+        or remaining < _time_needed_to_probe(script, progress)
     ):
         action = Action.NEXT_QUESTION
     if action is Action.REPEAT and progress.repeats_used >= MAX_REPEATS_PER_QUESTION:
@@ -101,3 +142,15 @@ def _allowed_action(script: Script, progress: Progress, proposal: Proposal, rema
     ):
         action = Action.END
     return action
+
+
+def _all_shown(progress: Progress, proposal: Proposal) -> bool:
+    return 0 < proposal.points == len(progress.shown) and set(progress.shown.values()) == {"supported"}
+
+
+def _time_needed_to_probe(script: Script, progress: Progress) -> float:
+    unasked = len(script.questions) - progress.question_index - 1
+    each = NEW_QUESTION_MIN_SECONDS
+    if progress.probes_used >= USUAL_PROBES:
+        each = max(each, 0.75 * script.duration_seconds / len(script.questions))
+    return PROBE_MIN_SECONDS + each * unasked

@@ -94,6 +94,7 @@ class InterviewAgent:
                 Observation.model_validate_json(text),
                 script.questions[progress.question_index],
                 list(transcript),
+                progress.introducing,
             )
         except (TimeoutError, ValidationError) as error:
             log.warning("agent fallback: %s", type(error).__name__)

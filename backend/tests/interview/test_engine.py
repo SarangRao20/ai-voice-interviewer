@@ -3,7 +3,14 @@ from dataclasses import replace
 import pytest
 
 from app.interview.domain import Action, Progress, Proposal
-from app.interview.engine import CLOSING, MAX_REPEATS_PER_QUESTION, next_move, opening, scripted_lines
+from app.interview.engine import (
+    CLOSING,
+    MAX_PROBES_PER_QUESTION,
+    MAX_REPEATS_PER_QUESTION,
+    next_move,
+    opening,
+    scripted_lines,
+)
 
 EARLY = 60.0
 PROBE = Proposal(action=Action.PROBE, probe="What happens on the next request?")
@@ -26,9 +33,10 @@ def test_probe_is_spoken_and_counted(script, start):
     assert decision.progress.probes_used == 1
 
 
-def test_third_probe_becomes_next_question(script, start):
-    probed = next_move(script, start, PROBE, EARLY).progress
-    probed = next_move(script, probed, PROBE, EARLY).progress
+def test_follow_ups_have_a_hard_cap(script, start):
+    probed = start
+    for _ in range(MAX_PROBES_PER_QUESTION):
+        probed = next_move(script, probed, PROBE, EARLY).progress
     decision = next_move(script, probed, PROBE, EARLY)
     assert decision.action is Action.NEXT_QUESTION and decision.overridden
     assert decision.say.endswith(script.questions[1].text)
@@ -94,3 +102,28 @@ def test_scripted_lines_are_what_the_engine_says(script, start):
 def test_last_question_is_announced_as_the_last(script, start):
     decision = next_move(script, start, Proposal(action=Action.NEXT_QUESTION), EARLY)
     assert decision.say.startswith("Thanks. And the last question.")  # the fixture has two questions
+
+
+def test_two_answers_in_a_row_that_add_nothing_end_the_follow_ups(script, start):
+    empty = PROBE.model_copy(update={"assessed": True, "gained": False})
+    first = next_move(script, start, empty, EARLY)
+    assert first.action is Action.PROBE
+    assert next_move(script, first.progress, empty, EARLY).action is Action.NEXT_QUESTION
+    useful = next_move(script, first.progress, PROBE.model_copy(update={"assessed": True}), EARLY)
+    assert next_move(script, useful.progress, empty, EARLY).action is Action.PROBE
+
+
+def test_a_third_follow_up_leaves_the_later_questions_their_time(script, start):
+    twice = replace(start, probes_used=2)
+    assert next_move(script, twice, PROBE, EARLY).action is Action.PROBE
+    assert next_move(script, twice, PROBE, script.duration_seconds - 300).action is Action.NEXT_QUESTION
+
+
+def test_warm_up_greets_then_asks_the_first_question_word_for_word(script):
+    warm = replace(script, warm_up=True, candidate="Asha Verma")
+    hello = opening(warm)
+    assert hello.say.startswith("Hi Asha,") and script.questions[0].text not in hello.say
+    decision = next_move(warm, hello.progress, Proposal(action=Action.NEXT_QUESTION, ack="Nice."), EARLY)
+    assert (decision.say, decision.lead) == (script.questions[0].text, "Nice. Let's begin.")
+    assert decision.progress == Progress(last_asked=script.questions[0].text)
+    assert decision.say == scripted_lines(warm)[0]

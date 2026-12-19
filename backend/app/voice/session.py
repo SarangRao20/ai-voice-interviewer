@@ -318,9 +318,15 @@ class InterviewSession:
         await self._outbox.event({"type": "caption", "text": answer})
         await self._decide(draft, timing)
 
+    def _question_id(self) -> str:
+        # The introduction is kept apart, so nothing said in it can count towards a question.
+        if self._progress.introducing:
+            return "intro"
+        return self._script.questions[self._progress.question_index].id
+
     def _question_turns(self) -> list[Turn]:
-        question = self._script.questions[self._progress.question_index]
-        return [Turn(row["speaker"], row["text"]) for row in self._records if row["question"] == question.id]
+        current = self._question_id()
+        return [Turn(row["speaker"], row["text"]) for row in self._records if row["question"] == current]
 
     async def _propose(self, turns: list[Turn]) -> Proposal:
         remaining = self._script.duration_seconds - (self._clock() - self._started_at)
@@ -330,15 +336,17 @@ class InterviewSession:
         await self._status("thinking")
 
         question = self._script.questions[self._progress.question_index]
-        rows = [row for row in self._records if row["question"] == question.id]
+        rows = [row for row in self._records if row["question"] == self._question_id()]
         proposal = await self._await_proposal(
             draft or asyncio.create_task(self._propose(self._question_turns()))
         )
         decided_at = self._clock()
         if proposal.assessed:
-            self._assessments[question.id] = [
-                {**finding, "turnId": rows[finding["turn"] - 1]["id"]} for finding in proposal.findings
-            ]
+            # A point shown earlier stays shown; a newer finding on the same point replaces it.
+            found = {finding["point"]: finding for finding in self._assessments.get(question.id, [])}
+            for finding in proposal.findings:
+                found[finding["point"]] = {**finding, "turnId": rows[finding["turn"] - 1]["id"]}
+            self._assessments[question.id] = [found[point] for point in sorted(found)]
         decision = engine.next_move(self._script, self._progress, proposal, self._clock() - self._started_at)
         self._progress = decision.progress
         self._closing = decision.action is Action.END
@@ -432,7 +440,7 @@ class InterviewSession:
             {
                 "id": f"t{len(self._records) + 1}",
                 "at": int(self._clock() - self._started_at),
-                "question": self._script.questions[self._progress.question_index].id,
+                "question": self._question_id(),
                 **asdict(turn),
             }
         )
@@ -457,6 +465,7 @@ class InterviewSession:
                 "index": index,
                 "total": len(self._script.questions),
                 "text": self._progress.last_asked,
+                **({"intro": True} if self._progress.introducing else {}),
             }
         )
 

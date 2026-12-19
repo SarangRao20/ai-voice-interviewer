@@ -16,7 +16,7 @@ from tests.roles.test_api import ROLE
 
 
 class FakeRecognizer:
-    """Reports one transcript once two frames of audio have arrived."""
+    """Reports a transcript for every two frames of audio."""
 
     def __init__(self):
         self.frames: list[bytes] = []
@@ -30,7 +30,7 @@ class FakeRecognizer:
 
     async def send(self, frame: bytes) -> None:
         self.frames.append(frame)
-        if len(self.frames) == 2:
+        if len(self.frames) % 2 == 0:
             await self._events.put({"type": "speech_start"})
             await self._events.put({"type": "transcript", "text": "Identity is the token."})
 
@@ -109,7 +109,7 @@ def types(messages) -> list[str]:
     return [m["type"] if isinstance(m, dict) else "audio" for m in messages]
 
 
-def test_the_call_opens_with_the_first_question(client, interview, fakes):
+def test_the_call_opens_with_a_greeting(client, interview, fakes):
     fakes()
     with call(client, f"/ws/interviews/{interview}") as socket:
         messages = read_until(socket, "reply_end")
@@ -153,8 +153,12 @@ def test_unknown_interview_is_refused(client, fakes):
 
 
 def test_finishing_ends_the_interview_for_good(client, recruiter, interview, fakes):
-    fakes(Proposal(action=Action.NEXT_QUESTION))  # the role has one question, so this ends the call
+    # One answer to the introduction, then one to the role's only question, which ends the call.
+    fakes(Proposal(action=Action.NEXT_QUESTION), Proposal(action=Action.NEXT_QUESTION))
     with call(client, f"/ws/interviews/{interview}") as socket:
+        read_until(socket, "reply_end")
+        read_until(socket, "status")
+        socket.send_bytes(b"\x00" * 2048)
         read_until(socket, "reply_end")
         read_until(socket, "status")
         socket.send_bytes(b"\x00" * 2048)
@@ -184,6 +188,7 @@ def test_candidate_can_end_the_call(client, interview, fakes):
 
 def test_refresh_keeps_open_probe_and_review_evidence(client, recruiter, interview, fakes):
     fakes(
+        Proposal(action=Action.NEXT_QUESTION),  # after the introduction
         Proposal(
             action=Action.PROBE,
             probe="What about revocation?",
@@ -203,6 +208,8 @@ def test_refresh_keeps_open_probe_and_review_evidence(client, recruiter, intervi
     with call(client, path) as ws:
         read_until(ws, "reply_end")
         ws.send_bytes(bytes(2048))
+        read_until(ws, "reply_end")
+        ws.send_bytes(bytes(2048))
         read_until(ws, "caption")
         read_until(ws, "reply_end")
     with call(client, path) as ws:
@@ -215,7 +222,7 @@ def test_refresh_keeps_open_probe_and_review_evidence(client, recruiter, intervi
         read_until(ws, "ended")
     review_url = f"/api/reviews/{interview}"
     review = recruiter.get(review_url).json()
-    assert len(review["transcript"]) == 3
+    assert len(review["transcript"]) == 5
     assert review["criteria"][0]["rating"] == "partial"
     evidence = review["criteria"][0]["evidence"][0]
     turn = next(t for t in review["transcript"] if t["id"] == evidence["turnId"])

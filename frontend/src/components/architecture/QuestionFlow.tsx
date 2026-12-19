@@ -32,7 +32,7 @@ export function QuestionFlow() {
           <title id="flow-title">How one question is handled</title>
           <desc id="flow-desc">
             The interviewer asks the question and listens. The model reads the answer and proposes a move. The engine checks
-            it against fixed limits and picks one of four outcomes: a follow-up (two at most), repeat once, next question, or close. A
+            it against fixed limits and picks one of four outcomes: a follow-up (four at most), repeat once, next question, or close. A
             follow-up and a repeat both lead back to listening.
           </desc>
           <defs>

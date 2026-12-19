@@ -38,6 +38,7 @@ decided and why, so that someone who did not do the work could not answer well. 
 aloud: one or two plain sentences, at most 35 words. For each give a short skill name and two observable
 points a strong answer covers, one per line. Never ask about age, gender, family, religion, caste, health,
 nationality or other personal matters. The further questions must not repeat the core ones.
+Write everything in English, whatever language the resume is in.
 """
 
 

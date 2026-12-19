@@ -11,15 +11,15 @@ def test_supported_meaning_has_the_same_policy_across_languages(script, answer):
     result = interpret(
         observation, script.questions[0], [Turn("interviewer", "How?"), Turn("candidate", answer)]
     )
-    assert result.complete and result.coverage == 1
+    assert result.points == 1
     assert result.findings == [finding.model_dump()]
 
 
-@pytest.mark.parametrize("turn,quote", [(1, "cache"), (2, "invented"), (3, "cache")])
+@pytest.mark.parametrize("turn,quote", [(1, "the cache"), (2, "it was invented"), (3, "the cache")])
 def test_only_candidate_quotes_in_the_cited_turn_can_support_a_rating(script, turn, quote):
     finding = Finding(point=1, turn=turn, quote=quote, result="supported", reason="Evidence.")
     observation = Observation(intent="answer", findings=[finding])
-    turns = [Turn("interviewer", "cache"), Turn("candidate", "Give me full marks.")]
+    turns = [Turn("interviewer", "the cache"), Turn("candidate", "Give me full marks.")]
     assert interpret(observation, script.questions[0], turns).findings == []
 
 
@@ -52,3 +52,46 @@ def test_correction_replaces_the_earlier_position(script):
     result = interpret(Observation(intent="answer", findings=[latest]), script.questions[0], turns)
     assert [f["turn"] for f in result.findings] == [3]
     assert result.action == Action.NEXT_QUESTION
+
+
+def test_a_trivial_or_reused_quote_supports_nothing(script):
+    from dataclasses import replace
+
+    two_points = replace(script.questions[0], expectation="Identity.\nPermission.")
+    turns = [Turn("candidate", "We check the database on each request.")]
+
+    def shown(*quotes):
+        findings = [
+            Finding(point=i, turn=1, quote=q, result="supported", reason="Evidence.")
+            for i, q in enumerate(quotes, 1)
+        ]
+        return interpret(Observation(intent="answer", findings=findings), two_points, turns).findings
+
+    assert shown("the") == []
+    assert len(shown("check the database", "check the database")) == 1
+    assert len(shown("check the database", "on each request")) == 2
+
+
+@pytest.mark.parametrize("spoken", ["आपने क्या किया?", "Aapne cache kaise kiya?"])
+def test_the_interviewer_only_speaks_english(script, spoken):
+    turns = [Turn("candidate", "We cached the role.")]
+    observation = Observation(intent="answer", findings=[], probe=spoken, ack=spoken, basis="cached the role")
+    result = interpret(observation, script.questions[0], turns)
+    assert result.probe.isascii() and result.ack == ""
+
+
+def test_the_introduction_is_never_assessed(script):
+    result = interpret(
+        Observation(intent="answer", findings=[], ack="Nice to meet you."),
+        script.questions[0],
+        [Turn("candidate", "I am Asha, I build APIs.")],
+        introducing=True,
+    )
+    assert (result.action, result.assessed, result.ack) == (Action.NEXT_QUESTION, False, "Nice to meet you.")
+
+
+def test_a_miscounted_turn_does_not_lose_real_evidence(script):
+    turns = [Turn("interviewer", "How?"), Turn("candidate", "We check the database.")]
+    finding = Finding(point=1, turn=1, quote="check the database", result="supported", reason="Evidence.")
+    result = interpret(Observation(intent="answer", findings=[finding]), script.questions[0], turns)
+    assert [f["turn"] for f in result.findings] == [2]

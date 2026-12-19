@@ -48,9 +48,12 @@ def test_follow_ups_depend_on_how_deep_the_answer_was(script):
         proposal = Proposal(action=Action.PROBE, probe="What if it failed?", **answer)
         return next_move(script, progress, proposal, 10).action
 
-    fresh, asked_once = Progress(), Progress(probes_used=1)
-    assert action(fresh, complete=True) is Action.PROBE
-    assert action(fresh, complete=True, nervous=True) is Action.NEXT_QUESTION
-    assert action(asked_once, complete=True) is Action.NEXT_QUESTION
-    assert action(asked_once, coverage=0.0) is Action.NEXT_QUESTION
-    assert action(asked_once, coverage=0.5) is Action.PROBE
+    everything = {"assessed": True, "points": 1, "findings": [{"point": 1, "result": "supported"}]}
+    assert action(Progress(), **everything) is Action.PROBE
+    assert action(Progress(), nervous=True, **everything) is Action.NEXT_QUESTION
+    assert action(Progress(probes_used=1), **everything) is Action.PROBE
+    assert action(Progress(probes_used=1, stretched=True), **everything) is Action.NEXT_QUESTION
+    # A point shown earlier still counts when the latest answer is about another one.
+    earlier = Progress(probes_used=1, stretched=True, shown={"2": "supported"})
+    assert action(earlier, **{**everything, "points": 2}) is Action.NEXT_QUESTION
+    assert action(Progress(probes_used=2), nervous=True) is Action.NEXT_QUESTION

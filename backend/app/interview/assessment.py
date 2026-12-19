@@ -22,6 +22,10 @@ class Observation(BaseModel):
     ack: str = Field(default="", description="At most 12 words reflecting what they said. No praise, no verdict.")
     rephrase: str = Field(default="", description="For clarify: the current question in simpler words.")
     findings: list[Finding]
+    gained: bool = Field(
+        default=True,
+        description="Whether the latest answer added correct or specific information not already given.",
+    )
     probe: str = Field(default="", description="One neutral question clarifying a missing detail.")
     basis: str = Field(
         default="", description="Exact words in the latest candidate answer motivating the probe."
@@ -35,15 +39,31 @@ PUSH_BACK = {
 }
 
 
-def interpret(observation: Observation, question: Question, turns: list[Turn]) -> Proposal:
+# Used when a follow-up comes back in another language: the interviewer only speaks English.
+PLAIN_PROBE = "Could you explain that in more detail, with one concrete example?"
+# Unambiguous Hindi written in Latin letters. Devanagari and other scripts are caught by code point.
+ROMANISED_HINDI = re.compile(
+    r"\b(aap|aapne|kya|kyun|kaise|hai|hain|nahi|nahin|mein|tha|thi|karo|karte|kiya|matlab|thoda|batao|bataiye)\b",
+    re.IGNORECASE,
+)
+# A quote shorter than this shows nothing: "the" must not support an expected point.
+MIN_QUOTE_WORDS = 2
+MIN_QUOTE_CHARS = 8
+
+
+def interpret(
+    observation: Observation, question: Question, turns: list[Turn], introducing: bool = False
+) -> Proposal:
     intent = observation.intent
     nervous = observation.mood == "nervous"
+    if introducing and intent in ("answer", "brush_off", "unsure", "skip"):
+        return Proposal(action=Action.NEXT_QUESTION, ack=_acknowledgement(observation.ack), nervous=nervous)
     if intent in PUSH_BACK:
-        # Nothing to score, but worth one push. Zero coverage stops a second one.
+        # Nothing to score, but worth a push. The engine stops after a second empty answer.
         probe = observation.probe.strip()
-        if not 0 < len(probe.split()) <= 25:
+        if not (0 < len(probe.split()) <= 25 and _english(probe)):
             probe = PUSH_BACK[intent]
-        return Proposal(action=Action.PROBE, probe=probe, assessed=True, coverage=0, nervous=nervous)
+        return Proposal(action=Action.PROBE, probe=probe, assessed=True, gained=False, nervous=nervous)
     if intent != "answer":
         actions = {
             "repeat": Action.REPEAT,
@@ -54,41 +74,72 @@ def interpret(observation: Observation, question: Question, turns: list[Turn]) -
             "skip": Action.NEXT_QUESTION,
         }
         rephrase = observation.rephrase.strip() if intent == "clarify" else ""
+        rephrase = rephrase if _english(rephrase) else ""
         return Proposal(
             action=actions[intent], clarify=intent == "unclear_audio", rephrase=rephrase, nervous=nervous
         )
 
     points = question.expectation.splitlines()
     findings = {}
+    used = set()
     for item in observation.findings:
-        if not (1 <= item.point <= len(points) and 1 <= item.turn <= len(turns)):
+        if not 1 <= item.point <= len(points):
             continue
-        source = turns[item.turn - 1]
+        turn = _said_in(item.quote, item.turn, turns)
         if (
-            source.speaker == "candidate"
-            and item.quote.strip()
-            and item.quote in source.text
+            turn
+            and _substantial(item.quote)
             and item.reason.strip()
+            # One quote cannot show two different points.
+            and (item.quote.strip() not in used or item.point in findings)
         ):
-            findings[item.point] = item.model_dump()
+            used.add(item.quote.strip())
+            findings[item.point] = item.model_dump() | {"turn": turn}
 
-    complete = len(findings) == len(points) and all(f["result"] == "supported" for f in findings.values())
     probe = observation.probe.strip()
     grounded = _plain(observation.basis) and _plain(observation.basis) in _plain(turns[-1].text)
     action = Action.PROBE if grounded and 0 < len(probe.split()) <= 25 else Action.NEXT_QUESTION
-    shown = sum({"supported": 1, "partial": 0.5}.get(f["result"], 0) for f in findings.values())
-    ack = " ".join(observation.ack.split())
+    if probe and not _english(probe):
+        probe = PLAIN_PROBE
     return Proposal(
         action=action,
         probe=probe,
         findings=list(findings.values()),
         assessed=True,
-        complete=complete,
-        coverage=shown / len(points) if points else None,
-        # A long or questioning "acknowledgement" would compete with the next question.
-        ack=ack if ack and len(ack.split()) <= 15 and "?" not in ack else "",
+        points=len(points),
+        gained=observation.gained,
+        ack=_acknowledgement(observation.ack),
         nervous=nervous,
     )
+
+
+def _said_in(quote: str, cited: int, turns: list[Turn]) -> int | None:
+    """The one-based candidate turn holding the quote. The model often miscounts turns, so its number only
+    breaks a tie; otherwise the latest mention wins."""
+    said = [
+        index
+        for index, turn in enumerate(turns, 1)
+        if turn.speaker == "candidate" and quote.strip() and quote in turn.text
+    ]
+    if not said:
+        return None
+    return cited if cited in said else said[-1]
+
+
+def _acknowledgement(text: str) -> str:
+    """A long or questioning "acknowledgement" would compete with the next question."""
+    ack = " ".join(text.split())
+    return ack if len(ack.split()) <= 15 and "?" not in ack and _english(ack) else ""
+
+
+def _english(text: str) -> bool:
+    latin = all(ord(char) < 0x250 for char in text if char.isalpha())
+    return latin and not ROMANISED_HINDI.search(text)
+
+
+def _substantial(quote: str) -> bool:
+    quote = quote.strip()
+    return len(quote) >= MIN_QUOTE_CHARS and len(quote.split()) >= MIN_QUOTE_WORDS
 
 
 def _plain(text: str) -> str:

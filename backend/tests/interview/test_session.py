@@ -109,8 +109,9 @@ async def test_blank_transcripts_are_ignored(script, outbox):
     assert proposer.calls == []
 
 
-async def test_probe_is_spoken_then_the_limit_moves_on(script, outbox):
-    session, proposer, speaker = make(script, outbox, PROBE, PROBE, PROBE)
+async def test_follow_ups_stop_once_answers_add_nothing(script, outbox):
+    empty = PROBE.model_copy(update={"assessed": True, "gained": False})
+    session, proposer, speaker = make(script, outbox, PROBE, empty, empty)
     await session.start()
 
     session.on_transcript("The role was in the JWT.")
@@ -432,4 +433,26 @@ async def test_empty_recognition_after_a_pause_keeps_the_previous_answer(script,
     session.on_transcript(" ")
     await outbox.wait_for("reply_end", 2)
     assert [t.text for t in session.turns if t.speaker == "candidate"] == ["I checked the database."]
+    await session.close()
+
+
+async def test_what_is_said_in_the_introduction_is_kept_apart_from_the_first_question(script, outbox):
+    from dataclasses import replace
+
+    saved = []
+
+    async def save(state):
+        saved.append(state)
+
+    session, proposer, speaker = make(replace(script, warm_up=True), outbox, NEXT, NEXT, save=save)
+    await session.start()
+    assert outbox.events[0]["intro"] is True
+    session.on_transcript("I am Asha and I build APIs.")
+    await outbox.wait_for("reply_end", 2)
+    assert speaker.spoken[-1].endswith(script.questions[0].text)
+    session.on_transcript("We check the database.")
+    await outbox.wait_for("reply_end", 3)
+    assert [turn.text for turn in proposer.calls[-1]][-1] == "We check the database."
+    assert all("Asha" not in turn.text for turn in proposer.calls[-1])
+    assert saved[-1]["turns"][1]["question"] == "intro"
     await session.close()

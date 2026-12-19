@@ -1,6 +1,6 @@
 """The interview's vocabulary, shared by the engine, the agent and storage."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
 
@@ -33,6 +33,8 @@ class Script:
     # Who is being interviewed. The profile is a short summary of their resume, empty without one.
     candidate: str = ""
     profile: str = ""
+    # Greet and ask for a short introduction, which is never scored, before the first question.
+    warm_up: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +51,12 @@ class Progress:
     probes_used: int = 0
     repeats_used: int = 0
     last_asked: str = ""
+    introducing: bool = False
+    # Answers in a row on this question that added nothing, and whether the harder what-if was asked.
+    dry_answers: int = 0
+    stretched: bool = False
+    # Expected points with evidence so far on this question: point number to result.
+    shown: dict[str, str] = field(default_factory=dict)
 
 
 class Proposal(BaseModel):
@@ -56,9 +64,10 @@ class Proposal(BaseModel):
 
     findings: list[dict] = Field(default_factory=list)
     assessed: bool = False
-    # Every point shown, or how much was: the engine uses these to decide whether another follow-up helps.
-    complete: bool = False
-    coverage: float | None = None
+    # How many points the question expects, so the engine can tell when all of them are shown.
+    points: int = 0
+    # Whether the latest answer added anything that was not already on record.
+    gained: bool = True
     clarify: bool = False
     # A few words showing the answer was heard, and the same question in simpler words.
     ack: str = ""

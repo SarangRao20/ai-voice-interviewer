@@ -104,7 +104,7 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
         status: setStatus,
         question(text, index, total) {
           setQuestion(text);
-          setProgress(`Question ${index} of ${total}`);
+          setProgress(index ? `Question ${index} of ${total}` : "Introduction");
         },
         caption: setCaption,
         finish,

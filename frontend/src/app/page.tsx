@@ -30,7 +30,7 @@ const STEPS = [
 const PROMISES = [
   { title: "Interrupt any time", body: "Start talking and the interviewer stops to listen." },
   { title: "Take a moment", body: "A pause to think is not treated as the end of an answer." },
-  { title: "Speak naturally", body: "English, Hindi, or both in the same sentence." },
+  { title: "Speak naturally", body: "English, Hindi, or both. The interviewer replies in English." },
   { title: "A person decides", body: "The AI never advances or rejects anyone." },
 ];
 

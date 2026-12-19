@@ -71,12 +71,17 @@ interviews consistent between candidates and hard to talk your way around.
 - **Same bar for everyone.** Core questions are spoken word for word, in the same order, for every
   candidate of a role. The clock and the question order belong to the engine
   ([`engine.py`](backend/app/interview/engine.py)), not the model.
-- **One purposeful follow-up.** After an answer, the model reports which of the recruiter's points
-  the candidate supported, with quotes. If an important point is missing and there is time, the
-  interviewer asks one neutral follow-up built on the candidate's own words, then moves on. At most
-  two follow-ups and one repeat per question. A complete answer gets at most one harder follow-up.
+- **A greeting before the first question.** The interviewer says hello and asks for a short
+  introduction. It is stored in the transcript but never scored or probed.
+- **Follows up while there is something left to settle.** After each answer the model reports, with
+  quotes, which of the recruiter's points are supported, only claimed (*"I used caching"*) or wrong.
+  The next follow-up goes one step further: what you did, how, why, then what changes under a new
+  condition. It stops when every point is shown and one harder what-if has been asked, or when two
+  answers in a row add nothing. Four follow-ups and one repeat per question are the hard caps.
+- **Speaks English only.** Candidates can answer in English, Hindi or both. A line the model writes
+  in another language is dropped before it reaches the voice.
 - **Time for every question.** A follow-up is only allowed if enough time remains for it *and* for the
-  questions not yet asked. A short but complete answer is never probed just for being short.
+  questions not yet asked. A third follow-up needs those later questions to keep most of their share.
 - **Knows when you are done talking.** The speech recogniser closes a segment after 250 ms of silence,
   so answers arrive in pieces. [`turn_taking.py`](backend/app/voice/turn_taking.py) waits 0.8 s after
   a piece that sounds finished and 2 s after one that ends on *"and"*, *"so"*, *"um"*, *"aur"* or
@@ -85,8 +90,9 @@ interviews consistent between candidates and hard to talk your way around.
   The rest of the reply is cancelled once that speech lasts 0.6 s or turns out to hold words, so a cough
   or a *"hmm"* does not cut a question in half. *"Can you repeat the question?"* is handled by code, so
   it works even if the model is slow.
-- **Non-answers are pushed once.** *"That was easy"* gets asked for proof, and *"I don't know"* gets an
-  easier question on the same topic. Neither is scored as a wrong answer.
+- **Non-answers are challenged.** *"That was easy"* gets asked for proof, and *"I don't know"* gets an
+  easier question on the same topic. Neither is scored as a wrong answer, and a second empty answer
+  moves on.
 - **Refreshes and redeploys.** Every turn is saved in Postgres with the question, probe count and
   deadline. If the tab refreshes or the server restarts mid-interview, the candidate reconnects to
   the same question with the original time left, and no answer is recorded twice.
@@ -94,7 +100,11 @@ interviews consistent between candidates and hard to talk your way around.
 ## Evaluations you can check
 
 - **Every quote is verified.** A finding counts only if its quote appears word for word in a
-  candidate turn ([`assessment.py`](backend/app/interview/assessment.py)). Anything else is dropped.
+  candidate turn ([`assessment.py`](backend/app/interview/assessment.py)). Anything else is dropped,
+  as are one-word quotes and a second point resting on the same quote.
+- **Style checked.** The same two-point answer written plainly, in broken English, polished, in
+  Hinglish and in Hindi got the same two points in all 15 runs, and a fluent answer with no substance
+  got none. One question and one model, so a smoke test and not a validation.
 - **Missing evidence is not a fail.** Partly met, Incorrect (with the specific claim that was wrong)
   and Not assessed (question never reached, audio unusable) are kept apart, so a recruiter can see
   *why* a criterion has no rating.
