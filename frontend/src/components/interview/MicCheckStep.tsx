@@ -19,7 +19,7 @@ export function MicCheckStep({ microphone, camera, name, onJoin }: Props) {
   return (
     <div className={styles.greenRoom}>
       <div className={`${call.room} ${call.preview}`}>
-        <CallTile tone="candidate" name={name || "You"} avatar={initialsOf(name)} stream={camera.stream} level={() => level} />
+        <CallTile name={name || "You"} avatar={initialsOf(name)} stream={camera.stream} level={() => level} />
         <button data-off={!camera.stream} onClick={camera.toggle} aria-label={camera.stream ? "Turn camera off" : "Turn camera on"}>
           {camera.stream ? <Camera /> : <CameraOff />}
         </button>

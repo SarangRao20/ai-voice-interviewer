@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Camera, CameraOff, Captions, Chat, HangUp, Mic, MicOff } from "@/components/workspace/Icons";
+import { Camera, CameraOff, Captions, HangUp, Mic, MicOff } from "@/components/workspace/Icons";
 import { ThemeToggle } from "@/components/workspace/ThemeToggle";
 import type { useCamera } from "@/hooks/useCamera";
 import { useCountdown } from "@/hooks/useCountdown";
 import type { Caption } from "@/lib/interviewCall";
 import { formatClock } from "@/lib/time";
 import type { InterviewStatus, PublicRole } from "@/lib/types";
+import { AiBlob } from "./AiBlob";
 import { CallTile, initialsOf } from "./CallTile";
 import styles from "./call.module.css";
 
@@ -37,50 +38,47 @@ export function InterviewRoom(props: Props) {
   const { role, candidate, camera, status, question, progress, caption, muted } = props;
   const remaining = useCountdown(props.seconds);
   const [captions, setCaptions] = useState(true);
-  const [panel, setPanel] = useState(true);
   const total = Number(progress.split(" of ")[1] ?? 0);
   const current = Number(progress.match(/\d+/)?.[0] ?? 0);
 
   return (
     <div className={styles.room}>
-      <main className={styles.stage} data-panel={panel}>
+      <main className={styles.stage}>
+        <header className={styles.ask}>
+          <p>{progress || "Getting ready"}</p>
+          <span className={styles.progress} aria-hidden="true">
+            {Array.from({ length: total }, (_, index) => (
+              <i key={index} data-done={index < current} />
+            ))}
+          </span>
+          {/* Keyed so each new question fades in. */}
+          <h1 key={question}>{question || "Joining the room…"}</h1>
+        </header>
+
         <div className={styles.tiles}>
           <CallTile
-            tone="interviewer"
             name="AI interviewer"
-            avatar="AI"
             status={STATE_LABELS[status]}
+            figure={<AiBlob status={status} voiceLevel={props.voiceLevel} />}
             level={() => (status === "speaking" ? props.voiceLevel() : 0)}
           />
           <CallTile
-            tone="candidate"
             name={candidate ? `${candidate} (you)` : "You"}
             avatar={initialsOf(candidate)}
             stream={camera.stream}
             muted={muted}
             level={() => (muted ? 0 : props.micLevel)}
           />
-          {captions && caption?.text && (
-            <p className={styles.caption} aria-live="polite">
-              <strong>{caption.speaker === "candidate" ? "You" : "Interviewer"}</strong>
-              <span>{caption.text}</span>
-            </p>
-          )}
         </div>
 
-        {panel && (
-          <aside className={styles.panel} aria-label="Current question">
-            <p className={styles.count}>{progress || "Getting ready"}</p>
-            <span className={styles.progress} aria-hidden="true">
-              {Array.from({ length: total }, (_, index) => (
-                <i key={index} data-done={index < current} />
-              ))}
+        {/* Always takes its space, so the tiles never jump or get covered. */}
+        <p className={styles.caption} aria-live="polite">
+          {captions && caption?.text ? (
+            <span>
+              <strong>{caption.speaker === "candidate" ? "You" : "Interviewer"}</strong> {caption.text}
             </span>
-            {/* Keyed so each new question fades in. */}
-            <h1 key={question}>{question || "Joining the room…"}</h1>
-            <p className={styles.tips}>Pauses are fine. You can interrupt, or ask to hear the question again.</p>
-          </aside>
-        )}
+          ) : null}
+        </p>
       </main>
 
       <footer className={styles.bar}>
@@ -97,9 +95,6 @@ export function InterviewRoom(props: Props) {
           </button>
           <button aria-pressed={captions} onClick={() => setCaptions(!captions)} aria-label="Captions" title="Captions">
             <Captions />
-          </button>
-          <button aria-pressed={panel} onClick={() => setPanel(!panel)} aria-label="Question panel" title="Question panel">
-            <Chat />
           </button>
           <button className={styles.leave} disabled={status === "ending"} onClick={props.onEnd} aria-label="End interview" title="End interview">
             <HangUp />

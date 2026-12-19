@@ -26,5 +26,4 @@ export const MicOff = () => <Icon><path d="M8 1.75a2 2 0 0 1 2 2v4a2 2 0 0 1-4 0
 export const Camera = () => <Icon><path d="M2 4.5h8v7H2zM10 7l4-2.25v6.5L10 9" /></Icon>;
 export const CameraOff = () => <Icon><path d="M2 4.5h8v7H2zM10 7l4-2.25v6.5L10 9M2 2l12 12" /></Icon>;
 export const Captions = () => <Icon><path d="M1.75 3.5h12.5v9H1.75zM6.5 7a1.5 1.5 0 1 0 0 2M11.5 7a1.5 1.5 0 1 0 0 2" /></Icon>;
-export const Chat = () => <Icon><path d="M2 3h12v8H7l-3 2.5V11H2zM5 6h6M5 8.5h4" /></Icon>;
 export const HangUp = () => <Icon><path d="M1.75 9.5c3.5-4 9-4 12.5 0l-1.75 1.75-2.25-1.25V8.25a7 7 0 0 0-4.5 0V10L3.5 11.25Z" /></Icon>;

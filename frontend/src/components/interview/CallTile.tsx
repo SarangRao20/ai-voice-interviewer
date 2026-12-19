@@ -9,12 +9,14 @@ interface Props {
   stream?: MediaStream | null;
   muted?: boolean;
   status?: string;
-  avatar: ReactNode;
-  tone: "interviewer" | "candidate";
+  /** Shown in a round avatar when there is no video. */
+  avatar?: ReactNode;
+  /** Replaces the avatar altogether. */
+  figure?: ReactNode;
 }
 
 /** One participant, as in any video call: their picture or avatar, name and mic state. */
-export function CallTile({ name, level, stream, muted, status, avatar, tone }: Props) {
+export function CallTile({ name, level, stream, muted, status, avatar, figure }: Props) {
   const tile = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const latest = useRef(level);
@@ -38,11 +40,11 @@ export function CallTile({ name, level, stream, muted, status, avatar, tone }: P
   }, [stream]);
 
   return (
-    <section className={styles.tile} data-tone={tone} ref={tile} aria-label={name}>
+    <section className={styles.tile} ref={tile} aria-label={name}>
       {stream ? (
         <video ref={video} autoPlay muted playsInline aria-label="Your camera" />
       ) : (
-        <span className={styles.avatar} aria-hidden="true">{avatar}</span>
+        figure ?? <span className={styles.avatar} aria-hidden="true">{avatar}</span>
       )}
       <span className={styles.name}>{name}</span>
       {status && <span className={styles.status} role="status">{status}</span>}
