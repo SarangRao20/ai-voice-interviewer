@@ -7,14 +7,14 @@ from tests.roles.test_api import ROLE
 WRITTEN = resume.ResumeQuestions(
     questions=[
         {"skill": "Caching", "question": "What did you cache in Acme?", "expectation": "Names it."},
-        {"skill": "Queues", "question": "How did Acme retry jobs?", "expectation": "Explains it."},
+        {"section": "experience", "skill": "Queues", "question": "How did Acme retry jobs?", "expectation": "Explains it."},
     ]
 )
 
 
 def test_resume_adds_questions_once_for_that_candidate_only(recruiter, client, monkeypatch):
-    async def fake(pdf, role, core):
-        return "Built Acme.", resume.as_stored(WRITTEN), core
+    async def fake(pdf, role, core, minutes):
+        return "Built Acme.", resume.as_stored(WRITTEN)
 
     monkeypatch.setattr(resume, "read_resume", fake)
     token = recruiter.post("/api/roles", json=ROLE).json()["token"]
@@ -31,12 +31,9 @@ def test_resume_adds_questions_once_for_that_candidate_only(recruiter, client, m
         row = client.portal.call(repository.claim, app.state.pool, interview_id, uuid4())
         return [q["text"] for q in row["questions"]]
 
-    assert texts(mine) == ["What did you cache in Acme?", ROLE["questions"][0]["text"], "How did Acme retry jobs?"]
+    assert texts(mine) == ["How did Acme retry jobs?", "What did you cache in Acme?", ROLE["questions"][0]["text"]]
     assert texts(other) == [ROLE["questions"][0]["text"]]
 
 
-def test_rewording_never_changes_what_is_rated():
-    core = [{"id": "a", "criterion": "Caching", "text": "What would you cache?", "expectation": "Names it."}]
-    found = resume.ResumeQuestions(anchored=[{"id": "a", "question": "In Acme, what did you cache?"}], questions=[])
-    assert resume.anchored(found, core) == [{**core[0], "text": "In Acme, what did you cache?"}]
-    assert resume.anchored(resume.ResumeQuestions(questions=[]), core) == core
+def test_a_longer_interview_covers_more_of_the_resume():
+    assert [resume.question_count(minutes, 3) for minutes in (10, 15, 20, 30, 60)] == [3, 4, 7, 9, 9]

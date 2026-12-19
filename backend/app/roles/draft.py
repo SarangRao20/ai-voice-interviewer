@@ -4,7 +4,7 @@ import logging
 
 from pydantic import BaseModel
 
-from app.interview import evon
+from app.interview import llm
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ async def write_questions(title: str, description: str, minutes: int) -> list[di
     """Empty when the model could not be reached."""
     count = count_for(minutes)
     try:
-        reply = await evon.ask(
+        reply = await llm.ask(
             INSTRUCTION.format(count=count),
             f"Role: {title}\nJob description: {description or 'not given'}",
             TIMEOUT_SECONDS,

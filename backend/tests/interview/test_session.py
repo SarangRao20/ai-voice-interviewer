@@ -444,15 +444,30 @@ async def test_what_is_said_in_the_introduction_is_kept_apart_from_the_first_que
     async def save(state):
         saved.append(state)
 
-    session, proposer, speaker = make(replace(script, warm_up=True), outbox, NEXT, NEXT, save=save)
+    session, proposer, speaker = make(replace(script, warm_up=True), outbox, NEXT, NEXT, NEXT, save=save)
     await session.start()
     assert outbox.events[0]["intro"] is True
-    session.on_transcript("I am Asha and I build APIs.")
+    session.on_transcript("Yes, I am ready.")
     await outbox.wait_for("reply_end", 2)
+    assert speaker.spoken[-1].endswith("tell me a little about yourself?")
+    session.on_transcript("I am Asha and I build APIs.")
+    await outbox.wait_for("reply_end", 3)
     assert speaker.spoken[-1].endswith(script.questions[0].text)
     session.on_transcript("We check the database.")
-    await outbox.wait_for("reply_end", 3)
+    await outbox.wait_for("reply_end", 4)
     assert [turn.text for turn in proposer.calls[-1]][-1] == "We check the database."
     assert all("Asha" not in turn.text for turn in proposer.calls[-1])
     assert saved[-1]["turns"][1]["question"] == "intro"
+    await session.close()
+
+
+async def test_lost_first_transcript_recovers_silence_prompt(script, outbox, monkeypatch):
+    monkeypatch.setattr("app.voice.session.UNTRANSCRIBED_SPEECH_LIMIT_SECONDS", 0.03)
+    speaker = Speaker()
+    session = InterviewSession(script, Proposer(), speaker, outbox, nudges=((1, "Need a repeat?"),))
+    await session.start()
+    await session.on_speech_start()
+    await outbox.wait_for("reply_end", 2)
+    assert speaker.spoken[-1] == "Need a repeat?"
+    assert all(turn.speaker != "candidate" for turn in session.turns)
     await session.close()

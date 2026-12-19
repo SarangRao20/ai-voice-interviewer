@@ -61,3 +61,10 @@ CREATE TABLE IF NOT EXISTS invites (
     interview_id   uuid REFERENCES interviews (id),
     created_at     timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE interviews ADD COLUMN IF NOT EXISTS report_status text;
+ALTER TABLE interviews ADD COLUMN IF NOT EXISTS report_attempts int NOT NULL DEFAULT 0;
+ALTER TABLE interviews ADD COLUMN IF NOT EXISTS report_due timestamptz;
+ALTER TABLE interviews ADD COLUMN IF NOT EXISTS report_owner uuid;
+CREATE INDEX IF NOT EXISTS interviews_report_due ON interviews(report_due)
+    WHERE report_status IN ('pending','running');

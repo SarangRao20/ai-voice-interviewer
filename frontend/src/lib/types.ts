@@ -67,12 +67,13 @@ export interface Evidence {
   quote: string;
 }
 
-export type Rating = "met" | "partial" | "incorrect" | "not_assessed";
+export type Rating = "mixed" | "met" | "partial" | "incorrect" | "not_assessed";
 
 export interface CriterionResult {
   id: string;
   name: string;
   expectation: string;
+  points?: { label: string; result: string; reason: string; evidence: Evidence | null }[];
   rating: Rating;
   reasoning: string;
   evidence: Evidence[];
@@ -85,6 +86,8 @@ export interface HiringDecision {
 
 export interface Review {
   /** Written after the call; absent if the analysis could not be produced. */
+  reportStatus?: "pending" | "running" | "completed" | "failed";
+  analysisModel?: string | null;
   summary?: string | null;
   id?: string;
   decision?: HiringDecision | null;

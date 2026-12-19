@@ -112,3 +112,19 @@ def test_a_long_sentence_can_show_two_points_and_idk_shows_none(script):
 
     assert len(shown(long)) == 2
     assert shown("idk, it was easy.") == []
+
+
+@pytest.mark.parametrize(
+    ("probe", "action"),
+    [
+        ("How does your system detect that a role has changed in the database if the user is still using their existing login token?", Action.NEXT_QUESTION),
+        ("How did you test that the check works?", Action.PROBE),
+    ],
+)
+def test_a_follow_up_already_asked_in_other_words_moves_on(script, probe, action):
+    turns = [
+        Turn("interviewer", "What happens to the user's access if their role is revoked in the database while they still have a valid login token?"),
+        Turn("candidate", "The webhook handles it for you."),
+    ]
+    observation = Observation(intent="answer", findings=[], probe=probe, basis="The webhook")
+    assert interpret(observation, script.questions[0], turns).action == action

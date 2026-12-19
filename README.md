@@ -48,18 +48,24 @@ candidate, and never sent or recorded.
 
 ### 3. The recruiter reviews and decides
 
-Each criterion shows a rating (Met, Partly met, Incorrect or Not assessed), the reasoning, and the
+Each criterion shows its expected points, mixed findings, reasons, and the
 candidate's own words. Clicking a quote highlights it in the transcript. The recruiter saves Advance or
 Reject with a reason. The AI never makes that call.
 
 ---
 
+Final evaluations run in a Celery worker started by `./dev.sh` or the Compose `report-worker` service.
+Ending a call records pending work in PostgreSQL. The API dispatches interview IDs through Redis.
+The review opens immediately and refreshes while its report is pending or running.
+Failed evaluations retry up to three total attempts.
+
 ## Resume questions
 
-A candidate may attach a PDF resume. It is read once, when attached, into a profile of about 120 words,
-one warm-up and two further questions about their projects, and a rewording of each role question around
-their own work. Skill and expected points stay the same for everyone. The file is not stored or resent;
-during the call the model sees only that short profile and the current question.
+A candidate may attach a PDF resume. It is read once, when attached, into a profile of about 120 words
+and questions about their work experience and then their projects: three in a short interview, up to nine
+in a long one. The role's own questions follow, word for word as the recruiter wrote them.
+The file is not stored or resent;
+during scored turns the model receives the current question, rubric and its conversation. The profile supplies vocabulary hints to speech recognition.
 
 ---
 
@@ -68,16 +74,18 @@ during the call the model sees only that short profile and the current question.
 The language model interprets answers. Plain code decides what happens next. That split is what keeps
 interviews consistent between candidates and hard to talk your way around.
 
-- **Same bar for everyone.** Core questions are spoken word for word, in the same order, for every
+- **Same bar for everyone.** Core questions keep the same expected points and relative order for every
   candidate of a role. The clock and the question order belong to the engine
   ([`engine.py`](backend/app/interview/engine.py)), not the model.
-- **A greeting before the first question.** The interviewer says hello and asks for a short
-  introduction. It is stored in the transcript but never scored or probed.
+- **Like a real interview.** The interviewer welcomes the candidate, waits until they are ready, asks
+  for a short introduction, then goes through experience, projects and the role's own topics, saying
+  when it moves to the next part. The introduction is stored in the transcript but never scored or probed.
 - **Follows up while there is something left to settle.** After each answer the model reports, with
   quotes, which of the recruiter's points are supported, only claimed (*"I used caching"*) or wrong.
-  The next follow-up goes one step further: what you did, how, why, then what changes under a new
+  The next follow-up starts from the candidate's own words: why they chose it, then how, then what changes under a new
   condition. It stops when every point is shown and one harder what-if has been asked, or when two
-  answers in a row add nothing. Four follow-ups and one repeat per question are the hard caps.
+  answers in a row add nothing. Two follow-ups and one repeat per question are the hard caps, so the
+  call can move across the whole resume: a longer interview asks more resume questions.
 - **Speaks English only.** Candidates can answer in English, Hindi or both. A line the model writes
   in another language is dropped before it reaches the voice.
 - **Time for every question.** A follow-up is only allowed if enough time remains for it *and* for the
@@ -89,9 +97,9 @@ interviews consistent between candidates and hard to talk your way around.
 - **Technical words.** The recogniser is given the role's and resume's names plus common technical
   terms as `keyterms`. On one recording it heard *"a cash was never evicted"* without them and
   *"cache"* with them. Turns that are only *"umm"* are ignored.
-- **Two models.** Gemini reads each answer and writes the analysis, where a misreading would count against
-  a candidate. Gnani's Evon greets the candidate, writes the questions for a new role or a resume, and
-  takes over when Gemini fails. Without a Gemini key Evon does everything.
+- **Models with a fallback.** Qwen on Groq runs the live conversation, gpt-oss on Groq takes over when it
+  cannot and writes the questions for a role or resume, and Gemini writes the analysis
+  ([how they were chosen](docs/providers.md)). Speech in both directions is Gnani's.
 - **Interruptions and repeats.** Speaking over the interviewer lowers its voice within about 0.2 s.
   The rest of the reply is cancelled once that speech lasts 0.6 s or turns out to hold words, so a cough
   or a *"hmm"* does not cut a question in half. *"Can you repeat the question?"* is handled by code, so
@@ -109,8 +117,9 @@ interviews consistent between candidates and hard to talk your way around.
   candidate turn ([`assessment.py`](backend/app/interview/assessment.py)). Anything else is dropped,
   as are one-word quotes and a second point resting on the same quote.
 - **Style checked.** The same two-point answer written plainly, polished, in broken English, Hinglish and
-  Hindi got the same two points from Gemini, both during the call (three runs each) and in the analysis.
-  Evon, the backup, missed one point of the polished version. One question: a smoke test, not a validation.
+  Hindi got the same two points from Gemini, both during the call
+  (three runs each) and in the analysis. One question, run before Qwen took over the live call: a smoke
+  test, not a validation.
 - **Missing evidence is not a fail.** Partly met, Incorrect (with the specific claim that was wrong)
   and Not assessed (question never reached, audio unusable) are kept apart, so a recruiter can see
   *why* a criterion has no rating.
@@ -132,8 +141,7 @@ calibrated against human raters, so the recruiter gets the evidence and decides.
 
 ## Architecture
 
-The app serves an illustrated version of this section at `/architecture`, including a to-scale
-timeline of one reply and the rules that decide each move.
+Open `/architecture` for the live voice sequence and report pipeline.
 
 ```mermaid
 flowchart LR
@@ -150,7 +158,7 @@ flowchart LR
     RD[(Redis<br/>sessions,<br/>sign-in limits)]
     STT[Gnani STT<br/>streaming]
     TTS[Gnani TTS<br/>streaming]
-    LLM[Gemini and Gnani Evon<br/>via Google ADK]
+    LLM[Groq and Gemini<br/>via Google ADK]
 
     C -- WebSocket /ws --> Caddy
     R -- HTTPS --> Caddy
@@ -199,7 +207,7 @@ concurrent-socket quota and the model's rate limit, not this service.
 | --- | --- |
 | Frontend | Next.js 16, React 19, TypeScript, CSS modules |
 | Backend | Python 3.13, FastAPI, asyncpg |
-| AI agent | Google ADK running Gemini 3.1 Flash-Lite, with Gnani Evon v3.5 as second model; JSON replies checked by code |
+| AI agent | Google ADK running Qwen and gpt-oss on Groq, with Gemini for the analysis; JSON replies checked by code |
 | Speech | Gnani streaming STT (`indic-auto`, handles Hindi-English mixing) and streaming TTS |
 | Data | PostgreSQL (JSONB checkpoints), Redis (sessions, sign-in rate limits) |
 | Auth | Argon2 password hashes, HTTP-only session cookies |
@@ -259,7 +267,7 @@ a [Gnani](https://gnani.ai) API key and a Google AI Studio key.
 
 Open http://localhost:3000. The launcher starts local Postgres and Redis, installs the locked
 dependencies, and runs FastAPI and Next.js. On first use it creates `backend/.env` from the example.
-Set `GNANI_API_KEY` and `GOOGLE_API_KEY` there and restart the launcher for live voice.
+Set `GNANI_API_KEY`, `GROQ_API_KEY` and `GOOGLE_API_KEY` there and restart the launcher for live voice.
 Ctrl+C stops both app servers. To also stop Postgres and Redis, run `./scripts/dev-db.sh stop`.
 
 Sign up at `/login`, create a role, and open its candidate link in another browser profile.
@@ -283,7 +291,7 @@ Caddy gets a certificate for it automatically.
 
 ```sh
 cd deploy
-cp .env.example .env                     # DOMAIN, POSTGRES_PASSWORD, GNANI_API_KEY, GOOGLE_API_KEY
+cp .env.example .env                     # DOMAIN, POSTGRES_PASSWORD, GNANI_API_KEY, GROQ_API_KEY, GOOGLE_API_KEY
 docker compose --env-file .env up -d --build
 ```
 
@@ -308,9 +316,8 @@ is a key used only for deploys. `VM_KNOWN_HOSTS` pins the VM's host key.
 
 Known gaps, stated plainly:
 
-- **Model limits.** Gemini can refuse a call when over quota, and Evon then takes the turn. Evon reads
-  answers less well, and its free plan allows one request at a time. Many concurrent interviews need
-  paid plans for both.
+- **Model limits.** Groq's free plan allows about 100 requests a day for each model, a few interviews'
+  worth, before the next model in line takes over. Real use needs a paid plan.
 - **Ratings can be wrong.** A model sometimes misses a point or rates a claim generously, so the
   transcript and quotes stay beside every rating.
 - **Long silences.** Gnani closes a recognition session after 60 seconds without speech. The call

@@ -47,7 +47,7 @@ NUDGES = (
 
 def fixed_lines() -> list[str]:
     """Lines this module may speak, so their audio can be prepared before the call needs it."""
-    return [*FILLERS, *(text for _, text in NUDGES)] + [engine.TAKE_YOUR_TIME]
+    return [*FILLERS, *(text for _, text in NUDGES)] + [engine.TAKE_YOUR_TIME, engine.INTRODUCE]
 
 # A cough, a key press or an echo also starts the recogniser. Only speech that goes on this long, or that
 # turns out to hold words, stops the interviewer mid-sentence. The browser lowers its volume meanwhile.
@@ -186,6 +186,11 @@ class InterviewSession:
         if self._segments:
             # Keep checking buffered words even if STT never returns this new segment.
             self._arm_merge_timer()
+        elif self._nudges_said < len(self._nudges) and not self._closing and not self._ended:
+            # A noise event may never produce a final transcript to restart the silence timer.
+            self._nudge_timer = asyncio.get_running_loop().call_later(
+                UNTRANSCRIBED_SPEECH_LIMIT_SECONDS, self._nudge
+            )
         self._discard_draft()
         if not self._audible():
             await self._interrupt()
@@ -282,7 +287,7 @@ class InterviewSession:
     def _still_speaking(self) -> bool:
         if (
             self._untranscribed
-            and self._clock() - self._speech_started_at > UNTRANSCRIBED_SPEECH_LIMIT_SECONDS
+            and self._clock() - self._speech_started_at >= UNTRANSCRIBED_SPEECH_LIMIT_SECONDS
         ):
             self._untranscribed = 0
         return self._untranscribed > 0
@@ -349,6 +354,8 @@ class InterviewSession:
             draft or asyncio.create_task(self._propose(self._question_turns()))
         )
         decided_at = self._clock()
+        if proposal.evaluation_pending and rows and rows[-1]["speaker"] == "candidate":
+            rows[-1]["evaluationPending"] = True
         if proposal.assessed:
             # A point shown earlier stays shown; a newer finding on the same point replaces it.
             found = {finding["point"]: finding for finding in self._assessments.get(question.id, [])}
@@ -358,7 +365,8 @@ class InterviewSession:
         decision = engine.next_move(self._script, self._progress, proposal, self._clock() - self._started_at)
         self._progress = decision.progress
         self._closing = decision.action is Action.END
-        await self._record(Turn("interviewer", decision.say))
+        # Recorded as spoken: the sentence picking up their answer is what explains the question.
+        await self._record(Turn("interviewer", f"{decision.lead} {decision.say}".strip()))
         reply = self._records[-1]
         if decision.action is Action.PROBE:
             reply["followUp"] = True
@@ -409,7 +417,12 @@ class InterviewSession:
     def _nudge(self) -> None:
         self._nudge_timer = None
         busy = self._turn_task and not self._turn_task.done()
-        if busy or self._segments or self._untranscribed or self._ended or self._closing:
+        if busy or self._segments or self._ended or self._closing:
+            return
+        if self._still_speaking():
+            self._nudge_timer = asyncio.get_running_loop().call_later(
+                UNTRANSCRIBED_SPEECH_LIMIT_SECONDS - (self._clock() - self._speech_started_at), self._nudge
+            )
             return
         _, text = self._nudges[self._nudges_said]
         self._nudges_said += 1
@@ -418,7 +431,10 @@ class InterviewSession:
     async def _speak_nudge(self, text: str) -> None:
         await self._record(Turn("interviewer", text))
         await self._say(text, scripted=True)
-        await self._listen()
+        if self._segments:
+            self._arm_merge_timer()
+        else:
+            await self._listen()
 
     async def _finish(self) -> None:
         await self._persist()

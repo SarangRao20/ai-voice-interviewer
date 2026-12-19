@@ -69,9 +69,9 @@ async def save(pool, interview_id, connection_id, checkpoint):
 
 async def mark_ended(pool, interview_id, connection_id):
     return await pool.fetchval(
-        "UPDATE interviews i SET status='ended', ended_at=COALESCE(i.ended_at, "
+        "UPDATE interviews i SET status='ended', report_status='pending', report_due=now(), ended_at=COALESCE(i.ended_at, "
         "least(now(), i.started_at + r.duration_minutes * interval '1 minute')) "
-        "FROM roles r WHERE i.role_id=r.id AND i.id=$1 AND i.connection_id=$2 RETURNING i.id",
+        "FROM roles r WHERE i.role_id=r.id AND i.id=$1 AND i.connection_id=$2 AND i.status='live' RETURNING i.id",
         interview_id,
         connection_id,
     )

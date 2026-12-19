@@ -96,12 +96,12 @@ async def add_resume(token: str, interview_id: UUID, request: Request):
             raise HTTPException(413, "The resume must be under 2 MB.")
     if not pdf.startswith(b"%PDF-"):
         raise HTTPException(415, "Attach the resume as a PDF.")
-    profile, written, core = await resume.read_resume(bytes(pdf), role["title"], role["questions"])
+    profile, written = await resume.read_resume(bytes(pdf), role["title"], role["questions"], role["duration_minutes"])
     if written:
         await pool.execute(
             "UPDATE interviews SET questions=$2, profile=$3 WHERE id=$1 AND status='consented'",
             interview_id,
-            resume.arranged(written, core),
+            written + role["questions"],
             profile,
         )
     return {"added": len(written)}

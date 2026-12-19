@@ -4,6 +4,7 @@ Opening a connection takes about 2 s; a request on an open one starts audio in a
 (see docs/providers.md). So one connection is opened ahead of time and reused for every reply.
 """
 
+import asyncio
 import base64
 import json
 from collections.abc import AsyncIterator
@@ -13,6 +14,9 @@ from websockets.asyncio.client import ClientConnection
 from app.voice.connection import open_socket
 
 URL = "wss://api.vachana.ai/api/v1/tts"
+
+
+FRAME_TIMEOUT_SECONDS = 5
 
 
 class GnaniTts:
@@ -47,8 +51,11 @@ class GnaniTts:
         await self.connect()
         finished = False
         try:
-            await self._socket.send(json.dumps({**self._request, "text": text}))
-            async for message in self._socket:
+            async with asyncio.timeout(FRAME_TIMEOUT_SECONDS):
+                await self._socket.send(json.dumps({**self._request, "text": text}))
+            while True:
+                async with asyncio.timeout(FRAME_TIMEOUT_SECONDS):
+                    message = await self._socket.recv()
                 event = json.loads(message)
                 match event.get("type"):
                     case "audio":
@@ -61,7 +68,6 @@ class GnaniTts:
                         return
                     case "error":
                         raise ConnectionError(f"text-to-speech error: {event.get('message')}")
-            raise ConnectionError("speech synthesis stream closed before completion")
         finally:
             if not finished:
                 await self.close()

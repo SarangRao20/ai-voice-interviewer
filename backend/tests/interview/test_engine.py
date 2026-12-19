@@ -101,7 +101,7 @@ def test_scripted_lines_are_what_the_engine_says(script, start):
 
 def test_last_question_is_announced_as_the_last(script, start):
     decision = next_move(script, start, Proposal(action=Action.NEXT_QUESTION), EARLY)
-    assert decision.say.startswith("Thanks. And the last question.")  # the fixture has two questions
+    assert decision.say.startswith("Alright, last one.")  # the fixture has two questions
 
 
 def test_two_answers_in_a_row_that_add_nothing_end_the_follow_ups(script, start):
@@ -110,20 +110,39 @@ def test_two_answers_in_a_row_that_add_nothing_end_the_follow_ups(script, start)
     assert first.action is Action.PROBE
     assert next_move(script, first.progress, empty, EARLY).action is Action.NEXT_QUESTION
     useful = next_move(script, first.progress, PROBE.model_copy(update={"assessed": True}), EARLY)
-    assert next_move(script, useful.progress, empty, EARLY).action is Action.PROBE
+    assert useful.progress.dry_answers == 0
 
 
-def test_a_third_follow_up_leaves_the_later_questions_their_time(script, start):
-    twice = replace(start, probes_used=2)
-    assert next_move(script, twice, PROBE, EARLY).action is Action.PROBE
-    assert next_move(script, twice, PROBE, script.duration_seconds - 300).action is Action.NEXT_QUESTION
+def test_a_second_follow_up_leaves_the_later_questions_their_time(script, start):
+    once = replace(start, probes_used=1)
+    assert next_move(script, once, PROBE, EARLY).action is Action.PROBE
+    assert next_move(script, once, PROBE, script.duration_seconds - 300).action is Action.NEXT_QUESTION
 
 
 def test_warm_up_greets_then_asks_the_first_question_word_for_word(script):
     warm = replace(script, warm_up=True, candidate="Asha Verma")
     hello = opening(warm)
     assert hello.say.startswith("Hi Asha,") and script.questions[0].text not in hello.say
-    decision = next_move(warm, hello.progress, Proposal(action=Action.NEXT_QUESTION, ack="Nice."), EARLY)
+    ready = next_move(warm, hello.progress, Proposal(action=Action.NEXT_QUESTION), EARLY)
+    decision = next_move(warm, ready.progress, Proposal(action=Action.NEXT_QUESTION, ack="Nice."), EARLY)
     assert (decision.say, decision.lead) == (script.questions[0].text, "Nice. Let's begin.")
     assert decision.progress == Progress(last_asked=script.questions[0].text)
     assert decision.say == scripted_lines(warm)[0]
+
+
+def test_they_say_they_are_ready_before_introducing_themselves(script):
+    warm = replace(script, warm_up=True)
+    hello = opening(warm)
+    assert hello.say.endswith("Are you ready to start?")
+    ready = next_move(warm, hello.progress, Proposal(action=Action.NEXT_QUESTION), EARLY)
+    assert ready.say.endswith("tell me a little about yourself?") and ready.progress.introducing
+    first = next_move(warm, ready.progress, Proposal(action=Action.NEXT_QUESTION), EARLY)
+    assert first.say == script.questions[0].text and not first.progress.introducing
+
+
+def test_each_part_of_the_interview_is_announced(script):
+    job, built, skill = (
+        replace(script.questions[0], section=section) for section in ("experience", "project", "")
+    )
+    lines = scripted_lines(replace(script, warm_up=False, questions=(job, built, skill)))
+    assert "your projects" in lines[0] and "skills for this role" in lines[1]

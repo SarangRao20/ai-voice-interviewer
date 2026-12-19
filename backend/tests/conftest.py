@@ -39,3 +39,13 @@ def _no_analysis_model(monkeypatch):
         raise ConnectionError("no model in tests")
 
     monkeypatch.setattr("app.interview.analysis._read", unavailable)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_report_dispatch(monkeypatch):
+    # Endpoint tests share a local database. Never send their reports to a developer's worker.
+    async def idle(pool):
+        import asyncio
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr("app.interview.reports.dispatch", idle)

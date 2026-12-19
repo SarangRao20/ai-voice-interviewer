@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from app.interview import analysis, engine, followup, repository
+from app.interview import engine, followup, repository
 from app.interview.domain import Script
 from app.interview.script import build_script
 from app.voice.keyterms import keyterms
@@ -68,7 +68,6 @@ async def interview_socket(socket: WebSocket, interview_id: UUID) -> None:
         if not await repository.mark_ended(state.pool, interview_id, connection_id):
             raise ConnectionError("Interview continued on another connection")
         await followup.thank_candidate(state.pool, interview_id)
-        analysis.start(state.pool, interview_id)
 
     async def save(checkpoint):
         try:

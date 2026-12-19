@@ -12,13 +12,16 @@ class Settings(BaseSettings):
     login_window_seconds: int = 15 * 60
 
     # Measured on 2026-12-19: 3.1-flash-lite answered in about 1 s warm; 3.5-flash-lite returned 503s.
-    # Gnani's model, reached with the speech key: introductions, question writing and the backup.
-    llm_model: str = "evon-v3.5"
-    # Used for reading answers and the analysis, when a key is set; Evon does both without one.
+    # Groq models, tried in order. Chosen by replaying one call through each (docs/providers.md).
+    groq_api_key: str = ""
+    live_models: str = "qwen/qwen3.8-27b,openai/gpt-oss-120b"
+    # For question writing and, after Gemini, the analysis: nobody is waiting on a call for these.
+    writer_models: str = "openai/gpt-oss-120b,qwen/qwen3.8-27b"
+    # Optional: the last live model, and the first for the analysis.
     google_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"
-    # For the analysis, tried in order: the newest are often busy or out of quota. Evon comes last.
-    analysis_models: str = "gemini-4-helium,gemini-3.6-flash,gemini-3.5-flash"
+    # For the analysis, tried in order: the newest are often busy or out of quota. Groq comes last.
+    analysis_models: str = ""
     # A slow model reply would stall the conversation, so past this the interview moves on.
     agent_timeout_seconds: float = 4.0
 

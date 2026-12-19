@@ -1,6 +1,4 @@
-"""Gemini, used only where a misreading would count against a candidate: interpreting answers during the
-call and writing the analysis after it. Evon does the rest and takes over when Gemini cannot.
-"""
+"""Gemini: writes the analysis first, and reads an answer during the call when the Groq models cannot."""
 
 import httpx
 from google.adk.models.google_llm import Gemini
@@ -17,7 +15,7 @@ def live_model() -> Gemini:
         max_connections=100, max_keepalive_connections=20, keepalive_expiry=KEEPALIVE_SECONDS
     )
     options = types.HttpOptions(async_client_args={"limits": limits})
-    return Gemini(model=settings.gemini_model, client_kwargs={"http_options": options})
+    return Gemini(model=settings.gemini_model, client_kwargs={"http_options": options, "api_key": settings.google_api_key})
 
 
 # Ignored by other models. Short thinking keeps the reply quick enough for speech.

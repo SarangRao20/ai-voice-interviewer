@@ -7,15 +7,13 @@ import json
 import logging
 from html import escape
 from typing import Literal
-from uuid import UUID
 
-import asyncpg
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
-from app.interview import evon
+from app.interview import llm
 from app.interview.assessment import LONG_QUOTE, non_answer, substantial
 
 log = logging.getLogger(__name__)
@@ -45,7 +43,8 @@ quoting only its own part. "quote" is copied letter for letter from one of their
   partial: they only claimed or named it.
   incorrect: they stated something technically false. A vague or empty answer is NOT incorrect.
 Write no finding for a point they gave no evidence on. An answer about something else is evidence of nothing:
-if your reason would be that they did not address the point, leave the finding out. A later correction replaces what was said before.
+if your reason would be that they did not address the point, leave the finding out. Credit technically valid alternative approaches. A later correction replaces what was said before.
+When a transcription ambiguity could change the verdict, leave that point unresolved.
 
 Example. Question q7: How did you fix the slow page? Points: 1. Found the cause. 2. Verified the fix.
 [t2] Candidate: "I read the query plan, saw a full table scan, added an index and it felt faster."
@@ -75,45 +74,23 @@ class Finding(BaseModel):
 
 
 class Reading(BaseModel):
+    model: str | None = None
     summary: str
     answers: list[Answer]
     findings: list[Finding]
 
 
-# One analysis per interview at a time: the call that just ended and a recruiter opening it share it.
-_running: dict[UUID, asyncio.Task] = {}
-
-
-def start(pool: asyncpg.Pool, interview_id: UUID) -> asyncio.Task:
-    task = _running.get(interview_id)
-    if task is None:
-        task = _running[interview_id] = asyncio.create_task(_analyse(pool, interview_id))
-        task.add_done_callback(lambda _: _running.pop(interview_id, None))
-    return task
-
-
-async def _analyse(pool: asyncpg.Pool, interview_id: UUID) -> dict | None:
-    """Stores and returns the analysis, or None when it could not be written."""
-    try:
-        row = await pool.fetchrow(
-            "SELECT i.checkpoint, COALESCE(i.questions, r.questions) AS questions FROM interviews i "
-            "JOIN roles r ON r.id=i.role_id WHERE i.id=$1 AND i.status='ended'",
-            interview_id,
-        )
-        turns = row["checkpoint"].get("turns", []) if row else []
-        if not any(turn["speaker"] == "candidate" for turn in turns):
-            return None
-        reading = await _read(render(row["questions"], turns))
-        found = verified(reading, row["questions"], turns)
-        await pool.execute(
-            "UPDATE interviews SET checkpoint = jsonb_set(checkpoint, '{analysis}', $2::jsonb) WHERE id=$1",
-            interview_id,
-            found,
-        )
-        return found
-    except Exception:
-        log.exception("could not analyse interview %s", interview_id)
-        return None
+async def evaluate(questions: list[dict], turns: list[dict]) -> dict:
+    # Short identifiers are reliably copied even when the stored ids are long or numeric.
+    aliases = {q["id"]: f"q{i}" for i, q in enumerate(questions)}
+    scoped_questions = [q | {"id": aliases[q["id"]]} for q in questions]
+    scoped_turns = [t | {"question": aliases[t["question"]]} for t in turns if t["question"] in aliases]
+    reading = await _read(render(scoped_questions, scoped_turns))
+    report = verified(reading, scoped_questions, scoped_turns)
+    report["findings"] = {
+        original: report["findings"][alias] for original, alias in aliases.items() if alias in report["findings"]
+    }
+    return report
 
 
 def render(questions: list[dict], turns: list[dict]) -> str:
@@ -144,11 +121,11 @@ def verified(reading: Reading, questions: list[dict], turns: list[dict]) -> dict
         )
         group = findings.setdefault(item.question, {})
         reused = any(f["quote"] == item.quote for f in group.values())
-        if source and (not reused or len(item.quote.split()) > LONG_QUOTE):
+        if source and item.reason.strip() and (not reused or len(item.quote.split()) > LONG_QUOTE):
             group[item.point] = item.model_dump(exclude={"question"}) | {"turnId": source["id"]}
     ids = {turn["id"] for turn in said}
     return {
-        "summary": " ".join(reading.summary.split()),
+        "model": reading.model,
         "intents": {a.turn: " ".join(a.intent.split())[:160] for a in reading.answers if a.turn in ids},
         "findings": {
             question: [group[point] for point in sorted(group)] for question, group in findings.items()
@@ -163,6 +140,8 @@ def _points(question: dict) -> list[str]:
 def parse(text: str) -> Reading:
     """One malformed entry is dropped rather than losing the whole analysis to it."""
     data = json.loads(text)
+    if not isinstance(data, dict) or not all(isinstance(data.get(k), list) for k in ("answers", "findings")):
+        raise ValueError("Incomplete evaluation")
 
     def whole(kind: type[BaseModel], items) -> list:
         kept = []
@@ -181,26 +160,28 @@ def parse(text: str) -> Reading:
 
 
 async def _read(transcript: str) -> Reading:
-    """The strongest listed Gemini model that answers, then Evon."""
+    """The strongest listed Gemini model that answers, then Groq."""
     models = [name.strip() for name in settings.analysis_models.split(",") if name.strip()]
+    if settings.gemini_model not in models:
+        models.append(settings.gemini_model)
     for model in models if settings.google_api_key else []:
         try:
-            async with asyncio.timeout(TIMEOUT_SECONDS), genai.Client().aio as client:
+            async with asyncio.timeout(TIMEOUT_SECONDS), genai.Client(api_key=settings.google_api_key).aio as client:
                 reply = await client.models.generate_content(
                     model=model,
                     contents=transcript,
                     config=types.GenerateContentConfig(
-                        system_instruction=INSTRUCTION, response_mime_type="application/json"
+                        system_instruction=INSTRUCTION, temperature=0, response_mime_type="application/json"
                     ),
                 )
-            return parse(reply.text)
+            return parse(reply.text).model_copy(update={"model": model})
         except Exception:
             log.warning("analysis model %s did not answer, trying the next", model, exc_info=True)
-    # Evon occasionally returns broken JSON, which a second attempt usually fixes.
+    # A model occasionally returns broken JSON, which a second attempt usually fixes.
     for attempt in (1, 2):
-        text = await evon.ask(INSTRUCTION, transcript, TIMEOUT_SECONDS, max_tokens=MAX_TOKENS)
+        text = await llm.ask(INSTRUCTION, transcript, TIMEOUT_SECONDS, max_tokens=MAX_TOKENS)
         try:
-            return parse(text)
+            return parse(text).model_copy(update={"model": llm.names(settings.writer_models)[0]})
         except (ValueError, AttributeError):
             if attempt == 2:
                 raise

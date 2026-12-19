@@ -26,7 +26,7 @@ def test_only_what_the_candidate_said_survives():
         ],
     )
     result = verified(reading, QUESTIONS, TURNS)
-    assert result["summary"] == "Found the cause."
+    assert "summary" not in result
     assert result["intents"] == {"t2": "Explains the cause"}
     assert [(f["point"], f["turnId"]) for f in result["findings"]["q1"]] == [(1, "t2")]
 
@@ -36,6 +36,12 @@ def test_the_recogniser_listens_for_this_interviews_names(script):
 
     terms = keyterms(replace(script, profile="Built billing on FastAPI and ClickHouse."))
     assert terms[:2] == ["FastAPI", "ClickHouse"] and "cache" in terms
+
+
+def test_the_recogniser_listens_for_the_candidates_name(script):
+    from dataclasses import replace
+
+    assert keyterms(replace(script, candidate="Sarang Rao"))[:2] == ["Sarang", "Rao"]
 
 
 def test_one_malformed_entry_does_not_lose_the_analysis():

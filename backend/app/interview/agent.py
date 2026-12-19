@@ -14,7 +14,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 from pydantic import ValidationError
 
-from app.interview import evon
+from app.interview import llm
 from app.interview.assessment import interpret
 from app.interview.domain import Action, Progress, Proposal, Script, Turn
 from app.interview.gemini import LIVE_CONFIG
@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 APP_NAME = "interviewer"
 # Used when the model is slow or returns something unusable: keep the interview moving.
-FALLBACK = Proposal(action=Action.NEXT_QUESTION, assessed=True)
+FALLBACK = Proposal(action=Action.NEXT_QUESTION, evaluation_pending=True)
 WARM_TIMEOUT_SECONDS = 5
 
 
@@ -32,12 +32,11 @@ class InterviewAgent:
     """Stateless per turn: the full context is rendered from our own records on every call, so a
     restarted server continues an interview without any in-memory agent history."""
 
-    def __init__(self, model: BaseLlm, timeout_seconds: float, backup: BaseLlm | None = None):
+    def __init__(self, model: BaseLlm, timeout_seconds: float, *backups: BaseLlm):
         self._timeout = timeout_seconds
-        self._model = model
+        self._models = (model, *backups)
         self._sessions = InMemorySessionService()
-        self._main = self._runner(model)
-        self._backup = self._runner(backup) if backup else None
+        self._runners = [self._runner(each) for each in self._models]
 
     def _runner(self, model: BaseLlm) -> Runner:
         agent = LlmAgent(
@@ -53,13 +52,14 @@ class InterviewAgent:
 
     async def warm(self) -> None:
         """Opens the model connections while the call connects, so the first answer does not pay for it."""
-        await evon.warm()
-        if isinstance(self._model, Gemini):
-            try:
-                async with asyncio.timeout(WARM_TIMEOUT_SECONDS):
-                    await self._model.api_client.aio.models.get(model=self._model.model)
-            except Exception:
-                log.exception("model warm-up failed")  # the first answer then pays for the connection
+        await llm.warm()
+        for model in self._models:
+            if isinstance(model, Gemini):
+                try:
+                    async with asyncio.timeout(WARM_TIMEOUT_SECONDS):
+                        await model.api_client.aio.models.get(model=model.model)
+                except Exception:
+                    log.exception("model warm-up failed")  # its first answer then pays for the connection
 
     async def propose(
         self, script: Script, progress: Progress, transcript: Sequence[Turn], remaining_seconds: float
@@ -77,16 +77,12 @@ class InterviewAgent:
             }:
                 return Proposal(action=Action.REPEAT)
         context = render_context(script, progress, transcript, remaining_seconds)
-        # The introduction is not assessed, so Evon has it. Answers go to the main model first.
-        runners = [self._main, self._backup]
-        if progress.introducing and self._backup:
-            runners.reverse()
-        for runner in filter(None, runners):
+        for runner in self._runners:
             try:
                 async with asyncio.timeout(self._timeout):
                     text = await self._run(runner, context)
                 return interpret(
-                    evon.observation(text),
+                    llm.observation(text),
                     script.questions[progress.question_index],
                     list(transcript),
                     progress.introducing,

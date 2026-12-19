@@ -2,7 +2,8 @@
 
 import { ArrowLeft } from "@/components/workspace/Icons";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import type { Evidence, Review } from "@/lib/types";
 import { formatClock } from "@/lib/time";
 import { SignOutButton } from "@/components/auth/SignOutButton";
@@ -14,6 +15,13 @@ import styles from "./review.module.css";
 
 export function EvidenceDesk({ review }: { review: Review }) {
   const [selected, setSelected] = useState<Evidence | null>(null);
+
+  const router = useRouter();
+  useEffect(() => {
+    if (review.reportStatus !== "pending" && review.reportStatus !== "running") return;
+    const timer = window.setInterval(() => router.refresh(), 5000);
+    return () => window.clearInterval(timer);
+  }, [review.reportStatus, router]);
 
   function select(evidence: Evidence) {
     setSelected(evidence);

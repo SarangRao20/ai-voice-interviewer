@@ -12,6 +12,6 @@ DISTINCTIVE = re.compile(r"\b[A-Za-z]+(?:[A-Z][a-z]*|[0-9]+|\.[a-z]+)[A-Za-z0-9]
 
 
 def keyterms(script: Script) -> list[str]:
-    """This interview's own names first, then terms common to technical answers."""
+    """The candidate's name and this interview's own names first, then terms common to technical answers."""
     text = " ".join([script.profile, *(f"{q.text} {q.expectation}" for q in script.questions)])
-    return list(dict.fromkeys([*DISTINCTIVE.findall(text), *COMMON]))[:LIMIT]
+    return list(dict.fromkeys([*script.candidate.split(), *DISTINCTIVE.findall(text), *COMMON]))[:LIMIT]

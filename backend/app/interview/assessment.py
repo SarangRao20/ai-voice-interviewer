@@ -19,7 +19,7 @@ class Finding(BaseModel):
 class Observation(BaseModel):
     intent: Literal["answer", "brush_off", "unsure", "unclear_audio", "repeat", "clarify", "thinking", "skip", "stop"]
     mood: Literal["calm", "nervous"] = "calm"
-    ack: str = Field(default="", description="At most 12 words reflecting what they said. No praise, no verdict.")
+    ack: str = Field(default="", description="A short sentence picking up what they said. No praise, no verdict.")
     rephrase: str = Field(default="", description="For clarify: the current question in simpler words.")
     findings: list[Finding]
     gained: bool = Field(
@@ -40,12 +40,14 @@ PUSH_BACK = {
 
 
 # Used when a follow-up comes back in another language: the interviewer only speaks English.
-PLAIN_PROBE = "Could you explain that in more detail, with one concrete example?"
+PLAIN_PROBE = "Can you walk me through one real example of that from your project?"
 # Unambiguous Hindi written in Latin letters. Devanagari and other scripts are caught by code point.
 ROMANISED_HINDI = re.compile(
     r"\b(aap|aapne|kya|kyun|kaise|hai|hain|nahi|nahin|mein|tha|thi|karo|karte|kiya|matlab|thoda|batao|bataiye)\b",
     re.IGNORECASE,
 )
+# Left out when comparing two questions: they say nothing about what is being asked.
+FILLER_WORDS = frozenset(["a", "an", "and", "are", "be", "can", "could", "did", "do", "does", "for", "from", "have", "how", "if", "in", "is", "it", "of", "on", "or", "s", "that", "the", "their", "them", "then", "they", "this", "to", "was", "what", "when", "where", "which", "while", "why", "will", "with", "would", "you", "your"])
 # A quote shorter than this shows nothing: "the" must not support an expected point.
 MIN_QUOTE_WORDS = 2
 MIN_QUOTE_CHARS = 8
@@ -105,6 +107,11 @@ def interpret(
     if not usable:
         # Something is still open and the model gave nothing to ask: ask for more, plainly.
         probe = "" if complete else PLAIN_PROBE
+    # The same question in other words has had its answer: move on. Only earlier questions are compared,
+    # not the sentences leading into them, which repeat the candidate's own words.
+    asked = [part for turn in turns if turn.speaker == "interviewer" for part in re.findall(r"[^.?!]*\?", turn.text)]
+    if any(_rephrases(probe, question) for question in asked):
+        probe = ""
     action = Action.PROBE if probe else Action.NEXT_QUESTION
     return Proposal(
         action=action,
@@ -155,12 +162,19 @@ def _said_in(quote: str, cited: int, turns: list[Turn]) -> int | None:
     return cited if cited in said else said[-1]
 
 
+def _rephrases(probe: str, asked: str) -> bool:
+    """Whether half the meaningful words of the shorter question are in the other one."""
+    new, old = (set(_plain(text).split()) - FILLER_WORDS for text in (probe, asked))
+    shared = len(new & old)
+    return shared >= 4 and shared * 2 >= min(len(new), len(old))
+
+
 def _acknowledgement(text: str) -> str:
     """A long or questioning "acknowledgement" would compete with the next question."""
     ack = " ".join(text.split())
     if ack.startswith(("I ", "I'", "We ", "My ")):
         return ""  # speaking as the candidate
-    return ack if len(ack.split()) <= 15 and "?" not in ack and _english(ack) else ""
+    return ack if len(ack.split()) <= 22 and "?" not in ack and _english(ack) else ""
 
 
 def _english(text: str) -> bool:

@@ -1,4 +1,3 @@
-import asyncio
 from statistics import median
 from typing import Literal
 from uuid import UUID
@@ -7,7 +6,6 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.auth.dependencies import CurrentUser
-from app.interview import analysis
 from app.interview.followup import thank_candidate
 from app.roles.schemas import text
 
@@ -22,9 +20,12 @@ class DecisionIn(BaseModel):
     note: text(1000)
 
 
-def criterion(question, findings, turns):
+def criterion(question, findings, turns, final=True, failed=False):
     supported = {f["point"] for f in findings if f["result"] == "supported"}
-    if any(f["result"] == "incorrect" for f in findings):
+    results = {f["result"] for f in findings}
+    if "incorrect" in results and len(results) > 1:
+        rating = "mixed"
+    elif "incorrect" in results:
         rating = "incorrect"
     elif len(supported) == len([p for p in question["expectation"].splitlines() if p.strip()]):
         rating = "met"
@@ -40,7 +41,32 @@ def criterion(question, findings, turns):
     reason = " ".join(f["reason"] for f in findings)
     if not reason:
         reason = "No verified evidence for this criterion." if turns else "This question was not reached."
+    answered = any(turn["speaker"] == "candidate" for turn in turns)
+    pending = not final and any(turn.get("evaluationPending") for turn in turns)
+    if not turns:
+        missing = "Question not reached"
+    elif not answered:
+        missing = "No answer recorded"
+    elif failed:
+        missing = "Final evaluation unavailable"
+    elif pending:
+        missing = "Live evaluator unavailable · final evaluation pending"
+    elif not final:
+        missing = "Awaiting final evaluation"
+    else:
+        missing = "No verified evidence"
+    by_point = {f["point"]: f for f in findings}
+    points = []
+    for index, label in enumerate(filter(None, map(str.strip, question["expectation"].splitlines())), 1):
+        finding = by_point.get(index)
+        points.append({
+            "label": label,
+            "result": finding["result"] if finding else missing,
+            "reason": finding["reason"] if finding else "",
+            "evidence": {"turnId": finding["turnId"], "quote": finding["quote"]} if finding else None,
+        })
     return {
+        "points": points,
         "id": question["id"],
         "name": question["criterion"],
         "expectation": question["expectation"],
@@ -71,7 +97,7 @@ async def completed(request: Request, user: CurrentUser):
     pool = request.app.state.pool
     # A disconnected call can reach its deadline while no voice worker is running.
     expired = await pool.fetch(
-        "UPDATE interviews i SET status='ended', ended_at=i.started_at+r.duration_minutes*interval '1 minute' "
+        "UPDATE interviews i SET status='ended', report_status='pending', report_due=now(), ended_at=i.started_at+r.duration_minutes*interval '1 minute' "
         "FROM roles r WHERE i.role_id=r.id AND r.owner_id=$1 AND i.status='live' "
         "AND i.started_at+r.duration_minutes*interval '1 minute' <= now() RETURNING i.id",
         user["id"],
@@ -89,7 +115,7 @@ async def completed(request: Request, user: CurrentUser):
 @router.get("/{interview_id}")
 async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
     row = await request.app.state.pool.fetchrow(
-        "SELECT r.title, COALESCE(i.questions, r.questions) AS questions, i.candidate_name, i.candidate_email, i.checkpoint, i.decision, "
+        "SELECT r.title, COALESCE(i.questions, r.questions) AS questions, i.candidate_name, i.candidate_email, i.checkpoint, i.report_status, i.decision, "
         "extract(epoch FROM i.ended_at-i.started_at)::int AS duration FROM interviews i "
         "JOIN roles r ON r.id=i.role_id WHERE i.id=$1 AND r.owner_id=$2 AND i.status='ended'",
         interview_id,
@@ -99,8 +125,15 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
         raise HTTPException(404, "Interview not found")
     state = row["checkpoint"]
     turns = state.get("turns", [])
-    # Usually written when the call ended; written now if that failed or has not finished.
-    read = state.get("analysis") or await asyncio.shield(analysis.start(request.app.state.pool, interview_id))
+    read = state.get("analysis")
+    status = "completed" if read else row["report_status"]
+    if status is None:
+        # Older interviews predate the report queue. Schedule them on first review.
+        await request.app.state.pool.execute(
+            "UPDATE interviews SET report_status='pending', report_due=now() WHERE id=$1 AND report_status IS NULL",
+            interview_id,
+        )
+        status = "pending"
     criteria = []
     for question in row["questions"]:
         group = [t for t in turns if t["question"] == question["id"]]
@@ -110,7 +143,7 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
             findings = state.get("assessments", {}).get(question["id"], [])
             if group and group[-1] is turns[-1] and turns[-1]["speaker"] == "candidate":
                 findings = []  # The last answer was saved but its interpretation did not finish.
-        criteria.append(criterion(question, findings, group))
+        criteria.append(criterion(question, findings, group, final=bool(read), failed=status == "failed"))
     return {
         "id": interview_id,
         "role": row["title"],
@@ -119,7 +152,12 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
         "durationSeconds": row["duration"] or 0,
         "decision": row["decision"],
         "criteria": criteria,
-        "summary": read["summary"] if read else None,
+        "reportStatus": status,
+        "analysisModel": read.get("model") if read else None,
+        "summary": (
+            f"Verified transcript evidence is available for {sum(bool(c['evidence']) for c in criteria)} criteria."
+            if read else None
+        ),
         "transcript": [
             turn | {"intent": read["intents"][turn["id"]]} if read and turn["id"] in read["intents"] else turn
             for turn in turns

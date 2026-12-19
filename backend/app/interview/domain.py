@@ -21,6 +21,8 @@ class Question:
     text: str
     # What a complete answer covers. Drives probing during the call and scoring after it.
     expectation: str
+    # Where on the resume it comes from: "experience" or "project". Empty for the role's own questions.
+    section: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +54,8 @@ class Progress:
     repeats_used: int = 0
     last_asked: str = ""
     introducing: bool = False
+    # Greeted, and waiting to hear that they are ready before asking for the introduction.
+    awaiting_ready: bool = False
     # Answers in a row on this question that added nothing, and whether the harder what-if was asked.
     dry_answers: int = 0
     stretched: bool = False
@@ -63,6 +67,7 @@ class Proposal(BaseModel):
     """The agent's suggested next move. The engine decides whether it is allowed."""
 
     findings: list[dict] = Field(default_factory=list)
+    evaluation_pending: bool = False
     assessed: bool = False
     # How many points the question expects, so the engine can tell when all of them are shown.
     points: int = 0

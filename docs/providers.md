@@ -74,13 +74,20 @@ The second run refreshed the candidate tab, re-enabled the microphone and interr
   3.95 s in the other, where the model took about 1.1 s of decision time instead of about 0.3 s. The
   model call is now the largest and least predictable stage.
 
-## Gnani Evon (LLM)
+## Language models
 
-- `evon-v3.5` at `api.vachana.ai/v1/chat/completions`, same key as speech.
-- With thinking off it replied in 0.8 to 1.8 s. With `reasoning_effort: low` it took 15 to 16 s and the
-  content came back empty.
-- With only a JSON schema the reply was once padded with blank lines until it was unusable. Writing the
-  shape into the prompt worked; it still sometimes adds an empty finding, which we drop.
-- Free and pay-as-you-go limits from the docs: 1 request a second, 1 at a time, 100,000 tokens a day.
-- Checked before making Evon the only model: with placeholders in the prompt it copied them back
-  (`"result": "supported|partial"`, empty intent). A worked example fixed that.
+One recorded call and two short written conversations were replayed through each model with the same
+prompt, on 2026-12-19. A small test: it compares follow-up wording and speed, not scoring accuracy.
+
+| Model | Median reply | Follow-ups |
+| --- | --- | --- |
+| Groq `qwen/qwen3.8-27b` | 0.84 s | Short, built on the candidate's words. Now the live model |
+| Groq `openai/gpt-oss-120b` | 1.1 s | Good, asks "why" more often. Second in line, and writes questions |
+| NVIDIA Nemotron (30B, 120B, 550B) | 2.1 to 6.2 s, worst 39 s | Too slow for a spoken reply |
+| Gemini 3.1 Flash-Lite | about 1.4 s | Longer and more alike. Now writes the analysis, last live fallback |
+
+Gnani's Evon was used before this and was dropped for the quality of its follow-ups in real calls.
+
+- Groq's free plan showed, for each of these models, 8,000 tokens a minute and a limit of 100 requests. The
+  request limit refills over about a day. A refused call goes straight to the next model.
+- `reasoning_effort` is `none` for Qwen and `low` for gpt-oss.

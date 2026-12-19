@@ -156,14 +156,15 @@ def test_unknown_interview_is_refused(client, fakes):
 
 
 def test_finishing_ends_the_interview_for_good(client, recruiter, interview, fakes):
-    # One answer to the introduction, then one to the role's only question, which ends the call.
-    fakes(Proposal(action=Action.NEXT_QUESTION), Proposal(action=Action.NEXT_QUESTION))
+    # "Ready", then the introduction, then the role's only question, which ends the call.
+    fakes(*[Proposal(action=Action.NEXT_QUESTION)] * 3)
     with call(client, f"/ws/interviews/{interview}") as socket:
         read_until(socket, "reply_end")
         read_until(socket, "status")
-        socket.send_bytes(b"\x00" * 2048)
-        read_until(socket, "reply_end")
-        read_until(socket, "status")
+        for _ in range(2):
+            socket.send_bytes(b"\x00" * 2048)
+            read_until(socket, "reply_end")
+            read_until(socket, "status")
         socket.send_bytes(b"\x00" * 2048)
         read_until(socket, "ended")
     assert recruiter.get("/api/roles").json()[0]["interview_count"] == 1
@@ -191,6 +192,7 @@ def test_candidate_can_end_the_call(client, interview, fakes):
 
 def test_refresh_keeps_open_probe_and_review_evidence(client, recruiter, interview, fakes):
     fakes(
+        Proposal(action=Action.NEXT_QUESTION),  # ready
         Proposal(action=Action.NEXT_QUESTION),  # after the introduction
         Proposal(
             action=Action.PROBE,
@@ -210,8 +212,9 @@ def test_refresh_keeps_open_probe_and_review_evidence(client, recruiter, intervi
     path = f"/ws/interviews/{interview}"
     with call(client, path) as ws:
         read_until(ws, "reply_end")
-        ws.send_bytes(bytes(2048))
-        read_until(ws, "reply_end")
+        for _ in range(2):
+            ws.send_bytes(bytes(2048))
+            read_until(ws, "reply_end")
         ws.send_bytes(bytes(2048))
         read_until(ws, "caption")
         read_until(ws, "reply_end")
@@ -225,7 +228,7 @@ def test_refresh_keeps_open_probe_and_review_evidence(client, recruiter, intervi
         read_until(ws, "ended")
     review_url = f"/api/reviews/{interview}"
     review = recruiter.get(review_url).json()
-    assert len(review["transcript"]) == 5
+    assert len(review["transcript"]) == 7
     assert review["criteria"][0]["rating"] == "partial"
     evidence = review["criteria"][0]["evidence"][0]
     turn = next(t for t in review["transcript"] if t["id"] == evidence["turnId"])

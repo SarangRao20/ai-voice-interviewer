@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -6,7 +7,7 @@ from redis.asyncio import Redis
 from app.auth.router import router as auth_router
 from app.config import settings
 from app.db.pool import connect
-from app.interview import evon
+from app.interview import llm, reports
 from app.interview.agent import InterviewAgent
 from app.interview.gemini import live_model
 from app.interview.review import router as review_router
@@ -20,14 +21,20 @@ from app.voice.providers import gnani_providers
 async def lifespan(app: FastAPI):
     app.state.pool = await connect(settings.database_url)
     app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
-    evon_llm = evon.EvonLlm(model=settings.llm_model)
-    main_llm, backup = (live_model(), evon_llm) if settings.google_api_key else (evon_llm, None)
-    app.state.agent = InterviewAgent(main_llm, settings.agent_timeout_seconds, backup)
+    models = [llm.GroqLlm(model=name) for name in llm.names(settings.live_models)]
+    if settings.google_api_key:
+        models.append(live_model())
+    app.state.agent = InterviewAgent(models[0], settings.agent_timeout_seconds, *models[1:])
     app.state.providers = gnani_providers(settings)
     app.state.live_calls = 0
-    yield
-    await app.state.redis.aclose()
-    await app.state.pool.close()
+    dispatcher = asyncio.create_task(reports.dispatch(app.state.pool))
+    try:
+        yield
+    finally:
+        dispatcher.cancel()
+        await asyncio.gather(dispatcher, return_exceptions=True)
+        await app.state.redis.aclose()
+        await app.state.pool.close()
 
 
 app = FastAPI(title="AI Voice Interviewer", lifespan=lifespan)

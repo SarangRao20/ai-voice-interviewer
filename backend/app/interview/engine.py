@@ -9,9 +9,9 @@ from dataclasses import replace
 from app.interview.domain import Action, Decision, Progress, Proposal, Script
 
 # A safety cap. Follow-ups normally stop earlier: when everything is shown, or answers stop adding to it.
-MAX_PROBES_PER_QUESTION = 4
+MAX_PROBES_PER_QUESTION = 2
 # Past this many, a follow-up is only asked while the later questions keep most of their share of the time.
-USUAL_PROBES = 2
+USUAL_PROBES = 1
 MAX_DRY_ANSWERS = 2
 MAX_REPEATS_PER_QUESTION = 1
 # No probes in the final stretch: the remaining time goes to questions not yet asked.
@@ -21,6 +21,14 @@ NEW_QUESTION_MIN_SECONDS = 45
 
 INTRODUCTION = "Could you tell me a little about yourself?"
 LETS_BEGIN = "Let's begin."
+READY = "Are you ready to start?"
+INTRODUCE = f"Great. Let's start with you. {INTRODUCTION}"
+# Said when the interview moves to another part: their work, their projects, then the role's own questions.
+SECTION_LINES = {
+    "experience": "So, I can see from your resume that you have some work experience. Let's start there.",
+    "project": "Now, let's talk about your projects.",
+    "": "Alright, now a few questions on the skills for this role.",
+}
 
 CLOSING = "That's all my questions. Thank you for your time. The hiring team will review your answers."
 TAKE_YOUR_TIME = "Sure, take your time."
@@ -28,8 +36,8 @@ TAKE_YOUR_TIME = "Sure, take your time."
 REASSURANCE = "No rush, you're doing fine."
 # Varied but neutral: they acknowledge an answer without judging it, and the same line repeated three
 # times is what makes an interviewer sound like a machine. Fixed per position, so audio can be prepared.
-TRANSITIONS = ("Thank you. Next question.", "Thanks. Moving on.", "Alright, here's the next one.")
-LAST_TRANSITION = "Thanks. And the last question."
+TRANSITIONS = ("Okay, got it.", "Alright.", "Okay, next one.")
+LAST_TRANSITION = "Alright, last one."
 
 
 def opening(script: Script) -> Decision:
@@ -37,12 +45,13 @@ def opening(script: Script) -> Decision:
     first = script.questions[0].text
     name = script.candidate.split()[0] if script.candidate.split() else ""
     hello = (
-        f"Hi{' ' + name if name else ''}, I'm the AI interviewer for the {script.role} role. This takes about {minutes} minutes. "
-        "You can interrupt me or ask me to repeat a question at any time."
+        f"Hi{' ' + name if name else ''}, welcome to your interview for the {script.role} role. "
+        f"I'm your AI interviewer, and we have about {minutes} minutes. "
+        "You can interrupt me or ask me to repeat anything."
     )
     if script.warm_up:
-        say = f"{hello} Thanks for joining, how are you doing? Before we start, {INTRODUCTION[0].lower()}{INTRODUCTION[1:]}"
-        return Decision(Action.WAIT, say, Progress(introducing=True, last_asked=INTRODUCTION))
+        progress = Progress(introducing=True, awaiting_ready=True, last_asked=READY)
+        return Decision(Action.WAIT, f"{hello} {READY}", progress)
     say = f"{hello} Here's the first one. {first}"
     return Decision(Action.NEXT_QUESTION, say, Progress(last_asked=first))
 
@@ -54,9 +63,14 @@ def scripted_lines(script: Script) -> list[str]:
 
 
 def _next_question_line(script: Script, index: int) -> str:
-    last = index == len(script.questions) - 1
-    lead = LAST_TRANSITION if last else TRANSITIONS[(index - 1) % len(TRANSITIONS)]
-    return f"{lead} {script.questions[index].text}"
+    question = script.questions[index]
+    if question.section != script.questions[index - 1].section:
+        lead = SECTION_LINES[question.section]
+    elif index == len(script.questions) - 1:
+        lead = LAST_TRANSITION
+    else:
+        lead = TRANSITIONS[(index - 1) % len(TRANSITIONS)]
+    return f"{lead} {question.text}"
 
 
 def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_seconds: float) -> Decision:
@@ -105,7 +119,8 @@ def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_se
 
 
 def _after_introduction(script: Script, progress: Progress, proposal: Proposal, remaining: float) -> Decision:
-    """The introduction is never scored or probed: whatever was said, the first question comes next."""
+    """Nothing before the first question is scored or probed: first they say they are ready, then they
+    introduce themselves."""
     if proposal.action is Action.END or remaining <= 0:
         return Decision(Action.END, CLOSING, progress)
     if proposal.action is Action.WAIT:
@@ -113,10 +128,13 @@ def _after_introduction(script: Script, progress: Progress, proposal: Proposal, 
     if proposal.action is Action.REPEAT and progress.repeats_used < MAX_REPEATS_PER_QUESTION:
         progress = replace(progress, repeats_used=progress.repeats_used + 1)
         return Decision(Action.REPEAT, f"Sure. {progress.last_asked}", progress)
-    first = script.questions[0].text
+    if progress.awaiting_ready:
+        return Decision(Action.WAIT, INTRODUCE, Progress(introducing=True, last_asked=INTRODUCTION))
+    first = script.questions[0]
     warmth = REASSURANCE if proposal.nervous else proposal.ack or "Thanks."
+    opener = SECTION_LINES[first.section] if first.section else LETS_BEGIN
     return Decision(
-        Action.NEXT_QUESTION, first, Progress(last_asked=first), lead=f"{warmth} {LETS_BEGIN}"
+        Action.NEXT_QUESTION, first.text, Progress(last_asked=first.text), lead=f"{warmth} {opener}"
     )
 
 

@@ -15,6 +15,7 @@ def build_script(role: Mapping) -> Script:
                 q["id"],
                 q["text"],
                 "\n".join(line.strip() for line in q["expectation"].splitlines() if line.strip()),
+                q.get("section", ""),
             )
             for q in role["questions"]
         ),

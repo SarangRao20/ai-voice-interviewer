@@ -20,7 +20,7 @@ services:
     volumes: [redis:/data]
     restart: unless-stopped
 
-  backend:
+  backend: &backend
     image: ${IMAGE_REPO:-local}/backend:${IMAGE_TAG:-latest}
     build: ../backend
     environment:
@@ -28,6 +28,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       COOKIE_SECURE: "true"
       GNANI_API_KEY: ${GNANI_API_KEY:?set GNANI_API_KEY in deploy/.env}
+      GROQ_API_KEY: ${GROQ_API_KEY:?set GROQ_API_KEY in deploy/.env}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       APP_URL: https://${DOMAIN}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -40,6 +41,10 @@ services:
       postgres: {condition: service_healthy}
       redis: {condition: service_started}
     restart: unless-stopped
+
+  report-worker:
+    <<: *backend
+    command: ["/app/.venv/bin/celery", "-A", "app.interview.reports:celery", "worker", "--concurrency=1", "--loglevel=INFO"]
 
   frontend:
     image: ${IMAGE_REPO:-local}/frontend:${IMAGE_TAG:-latest}

@@ -26,11 +26,13 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 set -m
+(cd backend && exec uv run --no-sync --env-file .env celery -A app.interview.reports:celery worker --concurrency=1 --loglevel=INFO) &
+servers+=("$!")
 (cd backend && exec uv run --no-sync --env-file .env uvicorn app.main:app --reload --host 127.0.0.1 --port 8000) &
 servers+=("$!")
 (cd frontend && exec pnpm exec next dev --hostname 127.0.0.1 --port 3000) &
 servers+=("$!")
 set +m
 
-echo "Starting http://localhost:3000 (API at http://127.0.0.1:8000). Press Ctrl+C to stop both servers."
+echo "Starting http://localhost:3000 (API at http://127.0.0.1:8000). Press Ctrl+C to stop the servers and report worker."
 wait -n "${servers[@]}"

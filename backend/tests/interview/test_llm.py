@@ -4,7 +4,7 @@ from pypdf.errors import PyPdfError
 from app.interview import resume
 from app.interview.agent import InterviewAgent
 from app.interview.domain import Action, Progress
-from app.interview.evon import observation
+from app.interview.llm import observation
 from tests.interview.test_agent import TRANSCRIPT, FailingLlm, ScriptedLlm
 
 
