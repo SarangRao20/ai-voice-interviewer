@@ -73,6 +73,8 @@ export interface CriterionResult {
   id: string;
   name: string;
   expectation: string;
+  /** What the evaluator asks the recruiter to check for themselves. */
+  note?: string | null;
   points?: { label: string; result: string; reason: string; evidence: Evidence | null }[];
   rating: Rating;
   reasoning: string;

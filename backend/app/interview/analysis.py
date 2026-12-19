@@ -6,15 +6,14 @@ import asyncio
 import json
 import logging
 from html import escape
-from typing import Literal
 
-from google import genai
-from google.genai import types
+from google.adk.models.google_llm import Gemini
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
-from app.interview import llm
-from app.interview.assessment import LONG_QUOTE, non_answer, substantial
+from app.interview import evaluator, llm
+from app.interview.assessment import LONG_QUOTE
+from app.interview.reading import Answer, Finding, Reading, points_of, rejection, source_turn
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +41,7 @@ quoting only its own part. "quote" is copied letter for letter from one of their
   supported: they explained it or showed how it worked.
   partial: they only claimed or named it.
   incorrect: they stated something technically false. A vague or empty answer is NOT incorrect.
+The evidence for a point may come from their answer to ANY question, not only the one that lists the point.
 Write no finding for a point they gave no evidence on. An answer about something else is evidence of nothing:
 if your reason would be that they did not address the point, leave the finding out. Credit technically valid alternative approaches. A later correction replaces what was said before.
 When a transcription ambiguity could change the verdict, leave that point unresolved.
@@ -60,35 +60,18 @@ delivered outstanding performance." It says nothing about finding a cause or ver
 """
 
 
-class Answer(BaseModel):
-    turn: str
-    intent: str
-
-
-class Finding(BaseModel):
-    question: str
-    point: int
-    quote: str
-    result: Literal["supported", "partial", "incorrect"]
-    reason: str
-
-
-class Reading(BaseModel):
-    model: str | None = None
-    summary: str
-    answers: list[Answer]
-    findings: list[Finding]
-
-
 async def evaluate(questions: list[dict], turns: list[dict]) -> dict:
     # Short identifiers are reliably copied even when the stored ids are long or numeric.
     aliases = {q["id"]: f"q{i}" for i, q in enumerate(questions)}
     scoped_questions = [q | {"id": aliases[q["id"]]} for q in questions]
     scoped_turns = [t | {"question": aliases[t["question"]]} for t in turns if t["question"] in aliases]
-    reading = await _read(render(scoped_questions, scoped_turns))
+    reading = await _read(scoped_questions, scoped_turns)
     report = verified(reading, scoped_questions, scoped_turns)
     report["findings"] = {
         original: report["findings"][alias] for original, alias in aliases.items() if alias in report["findings"]
+    }
+    report["notes"] = {
+        original: report["notes"][alias] for original, alias in aliases.items() if alias in report["notes"]
     }
     return report
 
@@ -97,7 +80,7 @@ def render(questions: list[dict], turns: list[dict]) -> str:
     lines = []
     for question in questions:
         lines += ["", f"Question {question['id']}: {question['text']}", "Expected points:"]
-        lines += [f"{i}. {p}" for i, p in enumerate(_points(question), 1)]
+        lines += [f"{i}. {p}" for i, p in enumerate(points_of(question), 1)]
         lines += [
             f"[{turn['id']}] <candidate>{escape(turn['text'])}</candidate>"
             if turn["speaker"] == "candidate"
@@ -111,30 +94,24 @@ def render(questions: list[dict], turns: list[dict]) -> str:
 def verified(reading: Reading, questions: list[dict], turns: list[dict]) -> dict:
     """Keeps only what can be traced back to the transcript."""
     said = [turn for turn in turns if turn["speaker"] == "candidate"]
-    points = {question["id"]: len(_points(question)) for question in questions}
     findings: dict[str, dict[int, dict]] = {}
     for item in reading.findings:
-        if not 1 <= item.point <= points.get(item.question, 0) or not substantial(item.quote) or non_answer(item.quote):
+        if rejection(item, questions, turns):
             continue
-        source = next(
-            (t for t in reversed(said) if t["question"] == item.question and item.quote in t["text"]), None
-        )
+        source = source_turn(item, turns)
         group = findings.setdefault(item.question, {})
         reused = any(f["quote"] == item.quote for f in group.values())
-        if source and item.reason.strip() and (not reused or len(item.quote.split()) > LONG_QUOTE):
+        if not reused or len(item.quote.split()) > LONG_QUOTE:
             group[item.point] = item.model_dump(exclude={"question"}) | {"turnId": source["id"]}
     ids = {turn["id"] for turn in said}
     return {
         "model": reading.model,
         "intents": {a.turn: " ".join(a.intent.split())[:160] for a in reading.answers if a.turn in ids},
         "findings": {
-            question: [group[point] for point in sorted(group)] for question, group in findings.items()
+            question: [group[point] for point in sorted(group)] for question, group in findings.items() if group
         },
+        "notes": {note.question: note.note for note in reading.notes},
     }
-
-
-def _points(question: dict) -> list[str]:
-    return [p.strip() for p in question["expectation"].splitlines() if p.strip()]
 
 
 def parse(text: str) -> Reading:
@@ -159,22 +136,17 @@ def parse(text: str) -> Reading:
     )
 
 
-async def _read(transcript: str) -> Reading:
-    """The strongest listed Gemini model that answers, then Groq."""
+async def _read(questions: list[dict], turns: list[dict]) -> Reading:
+    """The evaluating agent on the strongest listed Gemini model that answers, else one reply from Groq."""
+    transcript = render(questions, turns)
     models = [name.strip() for name in settings.analysis_models.split(",") if name.strip()]
     if settings.gemini_model not in models:
         models.append(settings.gemini_model)
     for model in models if settings.google_api_key else []:
         try:
-            async with asyncio.timeout(TIMEOUT_SECONDS), genai.Client(api_key=settings.google_api_key).aio as client:
-                reply = await client.models.generate_content(
-                    model=model,
-                    contents=transcript,
-                    config=types.GenerateContentConfig(
-                        system_instruction=INSTRUCTION, temperature=0, response_mime_type="application/json"
-                    ),
-                )
-            return parse(reply.text).model_copy(update={"model": model})
+            async with asyncio.timeout(TIMEOUT_SECONDS):
+                gemini = Gemini(model=model, client_kwargs={"api_key": settings.google_api_key})
+                return await evaluator.evaluate(gemini, INSTRUCTION, transcript, questions, turns)
         except Exception:
             log.warning("analysis model %s did not answer, trying the next", model, exc_info=True)
     # A model occasionally returns broken JSON, which a second attempt usually fixes.

@@ -34,6 +34,7 @@ export function RubricList({ review, selected, onSelect }: Props) {
           <p className={styles.rating} data-rating={criterion.rating}>
             {RATINGS[criterion.rating]}
           </p>
+          {criterion.note && <p><strong>Check this yourself:</strong> {criterion.note}</p>}
           {criterion.points?.map((point, index) => {
             const evidence = point.evidence;
             return (

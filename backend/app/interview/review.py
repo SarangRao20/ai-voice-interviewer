@@ -143,7 +143,8 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
             findings = state.get("assessments", {}).get(question["id"], [])
             if group and group[-1] is turns[-1] and turns[-1]["speaker"] == "candidate":
                 findings = []  # The last answer was saved but its interpretation did not finish.
-        criteria.append(criterion(question, findings, group, final=bool(read), failed=status == "failed"))
+        rated = criterion(question, findings, group, final=bool(read), failed=status == "failed")
+        criteria.append(rated | {"note": (read or {}).get("notes", {}).get(question["id"])})
     return {
         "id": interview_id,
         "role": row["title"],

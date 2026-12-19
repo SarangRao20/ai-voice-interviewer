@@ -35,7 +35,7 @@ def recruiter(client):
 def _no_analysis_model(monkeypatch):
     """Tests never call a real model; without one the review shows the findings from the call."""
 
-    async def unavailable(_transcript):
+    async def unavailable(_questions, _turns):
         raise ConnectionError("no model in tests")
 
     monkeypatch.setattr("app.interview.analysis._read", unavailable)

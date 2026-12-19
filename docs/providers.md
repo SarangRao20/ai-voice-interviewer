@@ -91,3 +91,21 @@ Gnani's Evon was used before this and was dropped for the quality of its follow-
 - Groq's free plan showed, for each of these models, 8,000 tokens a minute and a limit of 100 requests. The
   request limit refills over about a day. A refused call goes straight to the next model.
 - `reasoning_effort` is `none` for Qwen and `low` for gpt-oss.
+
+## The evaluating agent
+
+After the call, a Google ADK agent writes the analysis with two tools: `submit_report`, which checks every
+quote and returns the rejected ratings with the reason, and `flag_for_recruiter`. The live call uses none,
+because each tool call is another model call while the candidate waits.
+
+One constructed interview of 7 expected points, three runs each, on 2026-12-19 with Gemini 3.1 Flash-Lite:
+
+| Approach | Points rated as expected |
+| --- | --- |
+| One reply, evidence counted only under its own question | 6/7 |
+| One reply, evidence from any answer | 7/7 |
+| Agent with search and record tools and a shorter prompt | 6/7 |
+| Current agent (`submit_report` with the full prompt, evidence from any answer) | 7/7, 4 to 8 s |
+
+The gain over the first row comes from counting evidence from any answer. The tools add the chance to
+correct a rejected quote and to flag doubts. This is a small test, not a validation.

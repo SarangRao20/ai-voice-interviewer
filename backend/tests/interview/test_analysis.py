@@ -1,4 +1,5 @@
-from app.interview.analysis import Answer, Finding, Reading, parse, verified
+from app.interview.analysis import parse, verified
+from app.interview.reading import Answer, Finding, Reading, rejection
 from app.voice.keyterms import keyterms
 
 QUESTIONS = [{"id": "q1", "expectation": "Cause.\nFix."}]
@@ -47,3 +48,14 @@ def test_the_recogniser_listens_for_the_candidates_name(script):
 def test_one_malformed_entry_does_not_lose_the_analysis():
     reading = parse('{"summary":"Fine.","answers":[{"turn":"t2"}],"findings":[{"question":"q1","point":1}]}')
     assert (reading.summary, reading.answers, reading.findings) == ("Fine.", [], [])
+
+
+def test_something_said_under_another_question_still_counts():
+    questions = [*QUESTIONS, {"id": "q2", "expectation": "Eviction."}]
+    reading = Reading(summary="", answers=[], findings=[finding(1, "cache was never evicted", question="q2")])
+    assert [f["turnId"] for f in verified(reading, questions, TURNS)["findings"]["q2"]] == ["t2"]
+
+
+def test_a_rejected_rating_says_why():
+    assert rejection(finding(1, "we added a limit"), QUESTIONS, TURNS).startswith("the quote is not")
+    assert rejection(finding(1, "cache was never evicted"), QUESTIONS, TURNS) is None

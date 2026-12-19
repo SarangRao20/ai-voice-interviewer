@@ -63,7 +63,8 @@ Failed evaluations retry up to three total attempts.
 
 A candidate may attach a PDF resume. It is read once, when attached, into a profile of about 120 words
 and questions about their work experience and then their projects: three in a short interview, up to nine
-in a long one. The role's own questions follow, word for word as the recruiter wrote them.
+in a long one. The role's own questions follow, word for word as the recruiter wrote them. The same file for the same
+role is answered from Redis for a day, keyed by a hash, so a repeat costs no model request.
 The file is not stored or resent;
 during scored turns the model receives the current question, rubric and its conversation. The profile supplies vocabulary hints to speech recognition.
 
@@ -120,6 +121,9 @@ interviews consistent between candidates and hard to talk your way around.
   Hindi got the same two points from Gemini, both during the call
   (three runs each) and in the analysis. One question, run before Qwen took over the live call: a smoke
   test, not a validation.
+- **An agent writes the analysis.** It hands ratings in through a tool that checks each quote and sends
+  back the ones it rejects, with the reason, to be corrected. It can ask the recruiter to check a doubtful
+  answer. Something said under another question still counts.
 - **Missing evidence is not a fail.** Partly met, Incorrect (with the specific claim that was wrong)
   and Not assessed (question never reached, audio unusable) are kept apart, so a recruiter can see
   *why* a criterion has no rating.
