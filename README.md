@@ -30,7 +30,8 @@ strong answer demonstrates, one observable point per line, for example *"Isolate
 cause"* or *"Verifies that the fix worked"*. These points are never shown to the candidate. The
 recruiter shares one link per role, or invites one candidate by name and email. An invite link starts a
 single interview and expires after seven days. With SMTP set, the recruiters listed in `INVITE_SENDERS`
-have it mailed; sign-up is open, so no one else can send mail through the server.
+have it mailed; sign-up is open, so no one else can send mail through the server. When that recruiter's candidate finishes, they get a short
+mail saying the answers were received and the hiring team will follow up.
 
 ![Recruiter workspace with open roles, candidate links and completed interviews](docs/screenshots/recruiter.png)
 

@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.auth.dependencies import CurrentUser
+from app.interview.followup import thank_candidate
 from app.roles.schemas import text
 
 router = APIRouter(prefix="/api/reviews")
@@ -67,12 +68,14 @@ def responsiveness(turns: list[dict]) -> dict | None:
 async def completed(request: Request, user: CurrentUser):
     pool = request.app.state.pool
     # A disconnected call can reach its deadline while no voice worker is running.
-    await pool.execute(
+    expired = await pool.fetch(
         "UPDATE interviews i SET status='ended', ended_at=i.started_at+r.duration_minutes*interval '1 minute' "
         "FROM roles r WHERE i.role_id=r.id AND r.owner_id=$1 AND i.status='live' "
-        "AND i.started_at+r.duration_minutes*interval '1 minute' <= now()",
+        "AND i.started_at+r.duration_minutes*interval '1 minute' <= now() RETURNING i.id",
         user["id"],
     )
+    for interview in expired:
+        await thank_candidate(pool, interview["id"])
     rows = await pool.fetch(
         "SELECT i.id, i.candidate_name, r.title FROM interviews i JOIN roles r ON i.role_id=r.id "
         "WHERE r.owner_id=$1 AND i.status='ended' ORDER BY i.ended_at DESC",

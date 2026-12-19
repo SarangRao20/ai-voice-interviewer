@@ -45,6 +45,7 @@ ALTER TABLE interviews ADD COLUMN IF NOT EXISTS checkpoint jsonb NOT NULL DEFAUL
 ALTER TABLE interviews ADD COLUMN IF NOT EXISTS connection_id uuid;
 ALTER TABLE interviews ADD COLUMN IF NOT EXISTS decision jsonb;
 ALTER TABLE interviews ADD COLUMN IF NOT EXISTS candidate_email text;
+ALTER TABLE interviews ADD COLUMN IF NOT EXISTS thanked_at timestamptz;
 
 -- A link for one named candidate. It starts one interview and then stops working.
 CREATE TABLE IF NOT EXISTS invites (
