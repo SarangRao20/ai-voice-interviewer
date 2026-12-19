@@ -62,10 +62,25 @@
   padding: 3rem 0;
 }
 
-.check {
-  width: 100%;
-  border-block: 1px solid var(--rule);
-  padding: 0.75rem 0;
+.greenRoom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: center;
+  align-content: center;
+  gap: 2rem clamp(2rem, 5vw, 5rem);
+  width: min(100%, 72rem);
+  margin: 0 auto;
+  padding-top: 2rem;
+}
+
+.join {
+  display: grid;
+  justify-items: start;
+  gap: 1.25rem;
+}
+
+.join small {
+  color: var(--muted);
 }
 
 .field {
@@ -122,7 +137,8 @@
 }
 
 @media (max-width: 56rem) {
-  .consentForm {
+  .consentForm,
+  .greenRoom {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -54,7 +54,11 @@
 
 .mark {
   fill: var(--mark);
-  stroke: #e0c43c;
+  stroke: var(--mark);
+}
+
+.mark + text {
+  fill: var(--on-mark);
 }
 
 .reply {
@@ -82,7 +86,7 @@
 .link,
 .back {
   fill: none;
-  stroke: #9a9a9a;
+  stroke: var(--muted);
   stroke-width: 1.5;
 }
 
@@ -91,5 +95,5 @@
 }
 
 .head {
-  fill: #9a9a9a;
+  fill: var(--muted);
 }

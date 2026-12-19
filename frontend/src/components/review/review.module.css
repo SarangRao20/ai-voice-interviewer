@@ -80,6 +80,7 @@
 .desk .quote[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--mark);
+  color: var(--on-mark);
 }
 
 .quote time {
@@ -118,7 +119,7 @@
 
 .transcript mark {
   background: var(--mark);
-  color: var(--ink);
+  color: var(--on-mark);
 }
 
 .decision {

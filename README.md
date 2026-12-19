@@ -39,7 +39,8 @@ mail saying the answers were received and the hiring team will follow up.
 
 Before any audio is sent, the candidate is told they will speak with an AI, how long it takes, what is
 kept, and that a person makes the decision. Then a microphone check, then the interview: the question
-on screen, the interviewer's voice, optional captions and a visible clock.
+on screen, the interviewer's voice, optional captions and a visible clock. The room works like a video call; the camera is optional, shown only to the
+candidate, and never sent or recorded.
 
 | Consent | Interview room |
 | --- | --- |

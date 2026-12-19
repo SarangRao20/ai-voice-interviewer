@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCamera } from "@/hooks/useCamera";
 import { useMicrophone } from "@/hooks/useMicrophone";
 import { openInterviewCall, type Caption } from "@/lib/interviewCall";
 import type { InterviewStatus, PublicRole } from "@/lib/types";
@@ -18,6 +19,7 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
   const storageKey = `interview:${token}`;
   const [seconds, setSeconds] = useState(role.duration_minutes * 60);
   const microphone = useMicrophone();
+  const camera = useCamera();
 
   const call = useRef<ReturnType<typeof openInterviewCall> | null>(null);
   const [status, setStatus] = useState<InterviewStatus>("connecting");
@@ -79,6 +81,7 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
       sessionStorage.removeItem(`${storageKey}:name`);
     }
     microphone.stop();
+    camera.stop();
     setError(reason);
     setStep("done");
   }
@@ -116,6 +119,7 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
       <InterviewRoom
         role={role}
         candidate={candidate}
+        camera={camera}
         seconds={seconds}
         micLevel={microphone.level}
         voiceLevel={voiceLevel}
@@ -138,7 +142,7 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
       <header className={styles.top}><p>{role.title} interview</p><ThemeToggle /></header>
       {step === "restoring" && <p className={styles.narrow} role="status">Opening interview…</p>}
       {step === "consent" && <ConsentStep token={token} role={role} onConsent={consented} />}
-      {step === "mic-check" && <MicCheckStep microphone={microphone} onJoin={join} />}
+      {step === "mic-check" && <MicCheckStep microphone={microphone} camera={camera} name={candidate} onJoin={join} />}
       {step === "done" && (
         <div className={styles.narrow}>
           <h1>{role.used && !interviewId ? "Link already used" : error ? "Call disconnected" : "Interview complete"}</h1>

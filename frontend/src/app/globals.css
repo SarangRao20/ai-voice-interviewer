@@ -1,24 +1,26 @@
 /* Spoken words are set in the serif; everything the software says is in the sans.
-   Blue is the interviewer's voice and every primary action; yellow is quoted evidence. */
+   Two schemes share these names: sage (light) and electric cobalt with neon yellow (dark).
+   The accent is the interviewer's voice and every primary action; mark is quoted evidence. */
 :root {
   color-scheme: light dark;
-  --paper: light-dark(#fff, #101014);
-  --surface: light-dark(#fff, #17171d);
-  --subtle: light-dark(#f2f3f5, #202028);
-  --ink: light-dark(#141418, #f1f1f4);
-  --muted: light-dark(#5c5e69, #a2a4b0);
-  --rule: light-dark(#e2e3e8, #2e2e38);
-  --accent: light-dark(#2838e0, #8e9bff);
-  --on-accent: light-dark(#fff, #101014);
-  --mark: light-dark(#ffe566, #6a5600);
-  --warn: light-dark(#7a4d0e, #f0c27a);
-  --danger: light-dark(#b42318, #ff9d92);
-  --good: light-dark(#ddf2e3, #1d3b29);
-  --good-ink: light-dark(#14532d, #b5ebc7);
-  --partial: light-dark(#fdeccc, #443416);
-  --partial-ink: light-dark(#714500, #f7d58f);
-  --bad: light-dark(#fde1de, #4a2220);
-  --bad-ink: light-dark(#8a1c12, #ffc0b8);
+  --paper: light-dark(#f2f3e8, #1b34d6);
+  --surface: light-dark(#fafbf3, #2341e2);
+  --subtle: light-dark(#e5e9d8, #2a49ea);
+  --ink: light-dark(#1f2b20, #ffffff);
+  --muted: light-dark(#55624f, #ccd5ff);
+  --rule: light-dark(#cfd5c0, #506cf2);
+  --accent: light-dark(#44634a, #eaff2b);
+  --on-accent: light-dark(#f7f8ee, #0c1c85);
+  --mark: light-dark(#e8dc9a, #eaff2b);
+  --on-mark: light-dark(#1f2b20, #0c1c85);
+  --warn: light-dark(#7a4d0e, #ffe08a);
+  --danger: light-dark(#a3281c, #ffd0ca);
+  --good: light-dark(#d5e8c8, #d8ffd0);
+  --good-ink: light-dark(#244a22, #0e3d18);
+  --partial: light-dark(#f6e3bb, #ffe7a3);
+  --partial-ink: light-dark(#6a4300, #523700);
+  --bad: light-dark(#f6d8d0, #ffd5cf);
+  --bad-ink: light-dark(#842015, #7a150c);
   /* One radius for things you press or type in, one for surfaces. */
   --radius: 8px;
   --radius-surface: 12px;
@@ -106,7 +108,7 @@ a {
   color: var(--accent);
 }
 
-::selection { background: var(--mark); color: var(--ink); }
+::selection { background: var(--mark); color: var(--on-mark); }
 input, textarea { caret-color: var(--accent); accent-color: var(--accent); }
 html { scrollbar-color: var(--rule) transparent; }
 a { text-underline-offset: 0.22em; }
