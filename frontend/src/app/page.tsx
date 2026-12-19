@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { SessionDemo } from "@/components/landing/SessionDemo";
+import { Evidence } from "@/components/landing/Evidence";
+import { HeroCall } from "@/components/landing/HeroCall";
+import { Reveal } from "@/components/landing/Reveal";
 import { Brand } from "@/components/workspace/Identity";
 import { ThemeToggle } from "@/components/workspace/ThemeToggle";
 import { apiGet } from "@/lib/server";
@@ -45,41 +47,51 @@ export default function Home() {
       </nav>
 
       <header className={styles.hero}>
-        <h1><span>Hear the answer.</span> <span>See why it was rated.</span></h1>
         <div>
+          <h1>
+            <span><i>Hear the</i></span> <span><i>answer.</i></span> <span><i>See why it</i></span> <span><i>was rated.</i></span>
+          </h1>
           <p>An AI interviewer runs your first round by voice and follows up when an answer is thin. Every rating links back to what the candidate said.</p>
-          <Link className={styles.primary} href="/recruiter">Set up an interview</Link>
+          <div className={styles.actions}>
+            <Link className={styles.primary} href="/recruiter">Set up an interview</Link>
+            <Link className={styles.secondary} href="/architecture">See how it works</Link>
+          </div>
         </div>
+        <HeroCall />
       </header>
 
-      <section aria-labelledby="sample">
-        <div className={styles.sampleHead}>
-          <h2 id="sample">A sample interview</h2>
-          <p>Pick a rating, or any part of the recording.</p>
-        </div>
-        <SessionDemo />
-      </section>
+      <Evidence />
 
-      <ol className={styles.steps}>
-        {STEPS.map((step) => (
-          <li key={step.title}>
-            <h2>{step.title}</h2>
-            <p>{step.body}</p>
-          </li>
-        ))}
-      </ol>
-
-      <section className={styles.candidates}>
-        <h2>What your candidates get</h2>
-        <dl>
-          {PROMISES.map((item) => (
-            <div key={item.title}>
-              <dt>{item.title}</dt>
-              <dd>{item.body}</dd>
-            </div>
+      <Reveal className={styles.how}>
+        <span className={styles.line} data-draw />
+        <ol className={styles.steps}>
+          {STEPS.map((step) => (
+            <li key={step.title} data-reveal>
+              <h2>{step.title}</h2>
+              <p>{step.body}</p>
+            </li>
           ))}
-        </dl>
-      </section>
+        </ol>
+      </Reveal>
+
+      <Reveal>
+        <section className={styles.candidates}>
+          <h2>What your candidates get</h2>
+          <dl>
+            {PROMISES.map((item) => (
+              <div key={item.title} data-reveal>
+                <dt>{item.title}</dt>
+                <dd>{item.body}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </Reveal>
+
+      <Reveal className={styles.closing}>
+        <h2 data-reveal>Your next first round can run itself.</h2>
+        <Link className={styles.primary} href="/recruiter" data-reveal>Set up an interview</Link>
+      </Reveal>
 
       <footer className={styles.footer}>
         <Brand />
