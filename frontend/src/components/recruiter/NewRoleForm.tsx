@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { postJson } from "@/lib/api";
-import { exampleRole } from "@/lib/exampleRole";
 import type { QuestionDraft } from "@/lib/types";
 import styles from "./recruiter.module.css";
 
@@ -12,14 +11,29 @@ const EMPTY: QuestionDraft = { criterion: "", text: "", expectation: "" };
 
 export function NewRoleForm() {
   const router = useRouter();
-  const [title, setTitle] = useState(exampleRole.title);
-  const [minutes, setMinutes] = useState(exampleRole.durationMinutes);
-  const [questions, setQuestions] = useState<QuestionDraft[]>(exampleRole.questions);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [minutes, setMinutes] = useState(15);
+  const [questions, setQuestions] = useState<QuestionDraft[]>([EMPTY]);
+  const [writing, setWriting] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   function update(index: number, field: keyof QuestionDraft, value: string) {
     setQuestions(questions.map((question, i) => (i === index ? { ...question, [field]: value } : question)));
+  }
+
+  async function write() {
+    setWriting(true);
+    setError("");
+    try {
+      const body = { title, description, duration_minutes: minutes };
+      setQuestions(await postJson<QuestionDraft[]>("/api/roles/questions", body));
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setWriting(false);
+    }
   }
 
   async function submit(event: FormEvent) {
@@ -41,7 +55,7 @@ export function NewRoleForm() {
     <form className={styles.form} onSubmit={submit}>
       <h2>Role details</h2>
       <p className={styles.note}>
-        Edit the example questions and criteria, then create a candidate link.
+        Describe the role to get a first draft of questions, edit them, then create a candidate link.
       </p>
       <div className={styles.row}>
         <label>
@@ -60,6 +74,20 @@ export function NewRoleForm() {
           />
         </label>
       </div>
+
+      <label>
+        Job description (optional)
+        <textarea
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          maxLength={4000}
+          rows={4}
+          placeholder="Paste what this person will work on and the skills that matter."
+        />
+      </label>
+      <button type="button" onClick={write} disabled={!title.trim() || writing}>
+        {writing ? "Writing questions…" : "Write questions for this role"}
+      </button>
 
       {questions.map((question, index) => (
         <fieldset key={index}>
@@ -103,7 +131,7 @@ export function NewRoleForm() {
       <p className={styles.error} role="alert">
         {error}
       </p>
-      <button className={styles.primary} disabled={busy}>
+      <button className={styles.primary} disabled={busy || writing}>
         Create interview link
       </button>
     </form>

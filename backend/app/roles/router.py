@@ -4,8 +4,8 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.auth.dependencies import CurrentUser
 from app.config import settings
-from app.roles import mail, repository
-from app.roles.schemas import Invite, InviteIn, RoleIn, RoleSummary
+from app.roles import draft, mail, repository
+from app.roles.schemas import DraftIn, Invite, InviteIn, QuestionIn, RoleIn, RoleSummary
 
 router = APIRouter(prefix="/api/roles")
 
@@ -13,6 +13,14 @@ router = APIRouter(prefix="/api/roles")
 @router.post("", status_code=201)
 async def create_role(body: RoleIn, user: CurrentUser, request: Request) -> RoleSummary:
     return RoleSummary(**await repository.create(request.app.state.pool, user["id"], body))
+
+
+@router.post("/questions")
+async def draft_questions(body: DraftIn, user: CurrentUser) -> list[QuestionIn]:
+    questions = await draft.write_questions(body.title, body.description, body.duration_minutes)
+    if not questions:
+        raise HTTPException(502, "Questions could not be written just now. Try again, or type your own.")
+    return [QuestionIn(**q) for q in questions]
 
 
 @router.get("")
