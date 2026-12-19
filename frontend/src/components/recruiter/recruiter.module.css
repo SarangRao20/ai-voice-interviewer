@@ -63,3 +63,9 @@
 }
 @media(max-width: 570px) { .sidebar nav { order: 3; width: 100%; } .row { grid-template-columns: 1fr; } .account strong { max-width: 8rem; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; } }
 .roleTitle { display: flex; align-items: center; gap: .85rem; }
+
+.invite summary { cursor: pointer; font-size: .88rem; font-weight: 600; }
+.invite form, .invite div { display: grid; gap: .5rem; margin-top: .7rem; }
+.invite input { width: 100%; }
+.invite button { justify-self: start; }
+.invite p { font-size: .88rem; color: var(--muted); }

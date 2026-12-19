@@ -35,7 +35,8 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
     const controller = new AbortController();
     async function restore() {
       if (!id) {
-        setStep("consent");
+        if (role.used) setError("This invite link has already been used. Ask the hiring team for a new one.");
+        setStep(role.used ? "done" : "consent");
         return;
       }
       const res = await fetch(`/api/public/roles/${encodeURIComponent(token)}/interviews/${id}`, { signal: controller.signal });
@@ -62,7 +63,7 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
       }
     });
     return () => controller.abort();
-  }, [storageKey, token]);
+  }, [storageKey, token, role.used]);
 
   function consented(interviewId: string, name: string) {
     sessionStorage.setItem(storageKey, interviewId);
@@ -140,8 +141,8 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
       {step === "mic-check" && <MicCheckStep microphone={microphone} onJoin={join} />}
       {step === "done" && (
         <>
-          <h1>{error ? "Call disconnected" : "Interview complete"}</h1>
-          {error && <button onClick={() => location.reload()}>Reconnect</button>}
+          <h1>{role.used && !interviewId ? "Link already used" : error ? "Call disconnected" : "Interview complete"}</h1>
+          {error && !role.used && <button onClick={() => location.reload()}>Reconnect</button>}
           <p>{error || "Thank you for your time. You can close this tab."}</p>
         </>
       )}

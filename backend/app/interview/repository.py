@@ -4,17 +4,44 @@ import asyncpg
 
 
 async def find_role(pool: asyncpg.Pool, token: str) -> asyncpg.Record | None:
+    """The role behind either its open link or one candidate's invite link."""
     return await pool.fetchrow(
-        "SELECT id, title, duration_minutes, questions FROM roles WHERE token = $1", token
+        "SELECT r.id, r.title, r.duration_minutes, r.questions, i.token AS invite, i.candidate_name, "
+        "i.expires_at <= now() AS expired, i.interview_id IS NOT NULL AS used "
+        "FROM roles r LEFT JOIN invites i ON i.role_id = r.id AND i.token = $1 "
+        "WHERE r.token = $1 OR i.token = $1",
+        token,
     )
 
 
-async def create(pool: asyncpg.Pool, role_id: int, candidate_name: str) -> UUID:
+async def create(pool: asyncpg.Pool, role_id: int, candidate_name: str, email: str | None) -> UUID:
     return await pool.fetchval(
-        "INSERT INTO interviews (role_id, candidate_name) VALUES ($1, $2) RETURNING id",
+        "INSERT INTO interviews (role_id, candidate_name, candidate_email) VALUES ($1, $2, $3) RETURNING id",
         role_id,
         candidate_name,
+        email,
     )
+
+
+async def create_invited(pool: asyncpg.Pool, invite: str, candidate_name: str) -> UUID | None:
+    """Uses up the invite. None when it has expired or already started an interview."""
+    async with pool.acquire() as connection, connection.transaction():
+        # The row lock makes a second, simultaneous start wait and then find the invite used.
+        row = await connection.fetchrow(
+            "SELECT role_id, email FROM invites WHERE token = $1 AND interview_id IS NULL "
+            "AND expires_at > now() FOR UPDATE",
+            invite,
+        )
+        if row is None:
+            return None
+        interview_id = await connection.fetchval(
+            "INSERT INTO interviews (role_id, candidate_name, candidate_email) VALUES ($1, $2, $3) RETURNING id",
+            row["role_id"],
+            candidate_name,
+            row["email"],
+        )
+        await connection.execute("UPDATE invites SET interview_id = $2 WHERE token = $1", invite, interview_id)
+    return interview_id
 
 
 async def claim(pool: asyncpg.Pool, interview_id: UUID, connection_id: UUID):

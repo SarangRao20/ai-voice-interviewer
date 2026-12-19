@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { RoleSummary } from "@/lib/types";
 import { CopyLink } from "./CopyLink";
+import { InviteForm } from "./InviteForm";
 import styles from "./recruiter.module.css";
 
 export function RoleList({ roles }: { roles: RoleSummary[] }) {
@@ -27,6 +28,7 @@ export function RoleList({ roles }: { roles: RoleSummary[] }) {
             <CopyLink path={`/interview/${role.token}`} className={styles.copy} />
             <Link href={`/interview/${role.token}`}>Candidate preview ↗</Link>
           </div>
+          <InviteForm roleId={role.id} />
         </li>
       ))}
     </ul>

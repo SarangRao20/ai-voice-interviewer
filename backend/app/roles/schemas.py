@@ -20,6 +20,24 @@ class RoleIn(BaseModel):
     questions: list[QuestionIn] = Field(min_length=1, max_length=8)
 
 
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, to_lower=True, max_length=200, pattern=r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$"
+    ),
+]
+
+
+class InviteIn(BaseModel):
+    candidate_name: text(80)
+    email: Email
+
+
+class Invite(BaseModel):
+    path: str
+    sent: bool
+
+
 class RoleSummary(BaseModel):
     id: int
     token: str

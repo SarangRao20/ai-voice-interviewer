@@ -16,6 +16,18 @@ class Settings(BaseSettings):
     # A slow model reply would stall the conversation, so past this the interview moves on.
     agent_timeout_seconds: float = 4.0
 
+    # Where candidates open invite links.
+    app_url: str = "http://localhost:3000"
+    # Invite mail. Sign-up is open, so only the recruiters listed here (comma separated) can send it;
+    # everyone else gets the link to share themselves.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    invite_senders: str = ""
+    invite_days: int = 7
+
     gnani_api_key: str = ""
     stt_model: str = "prisma-v3.0"
     # One locale only, despite the docs; indic-auto handles Hindi-English mixing (docs/providers.md).

@@ -19,6 +19,9 @@ export interface PublicRole {
   title: string;
   duration_minutes: number;
   question_count: number;
+  /** Set only on an invite link. */
+  candidate_name?: string;
+  used?: boolean;
 }
 
 export type InterviewStatus = "listening" | "thinking" | "speaking" | "connecting" | "ending";
@@ -83,6 +86,7 @@ export interface Review {
   decision?: HiringDecision | null;
   role: string;
   candidate: string;
+  email?: string | null;
   durationSeconds: number;
   criteria: CriterionResult[];
   transcript: Turn[];

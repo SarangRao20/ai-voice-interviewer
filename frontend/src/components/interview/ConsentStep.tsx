@@ -17,11 +17,13 @@ export function ConsentStep({ token, role, onConsent }: Props) {
     event.preventDefault();
     setBusy(true);
     setError("");
-    const name = new FormData(event.currentTarget).get("name");
+    const form = new FormData(event.currentTarget);
+    const name = form.get("name");
     try {
       const started = await postJson<{ interview_id: string }>(`/api/public/roles/${encodeURIComponent(token)}/interviews`, {
         candidate_name: name,
         consent: true,
+        email: form.get("email") ?? undefined,
       });
       onConsent(started.interview_id, String(name ?? ""));
     } catch (failure) {
@@ -43,8 +45,14 @@ export function ConsentStep({ token, role, onConsent }: Props) {
       </ul>
       <label className={styles.field}>
         Your name
-        <input name="name" autoComplete="name" required maxLength={80} />
+        <input name="name" autoComplete="name" required maxLength={80} defaultValue={role.candidate_name} />
       </label>
+      {!role.candidate_name && (
+        <label className={styles.field}>
+          Your email
+          <input name="email" type="email" autoComplete="email" required maxLength={200} />
+        </label>
+      )}
       <label className={styles.consent}>
         <input type="checkbox" required />
         I agree to share my microphone audio and be interviewed by an AI.

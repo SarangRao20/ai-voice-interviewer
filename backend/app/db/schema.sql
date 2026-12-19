@@ -44,3 +44,15 @@ CREATE INDEX IF NOT EXISTS interviews_role ON interviews (role_id, consented_at 
 ALTER TABLE interviews ADD COLUMN IF NOT EXISTS checkpoint jsonb NOT NULL DEFAULT '{}';
 ALTER TABLE interviews ADD COLUMN IF NOT EXISTS connection_id uuid;
 ALTER TABLE interviews ADD COLUMN IF NOT EXISTS decision jsonb;
+ALTER TABLE interviews ADD COLUMN IF NOT EXISTS candidate_email text;
+
+-- A link for one named candidate. It starts one interview and then stops working.
+CREATE TABLE IF NOT EXISTS invites (
+    token          text PRIMARY KEY,
+    role_id        bigint NOT NULL REFERENCES roles (id),
+    candidate_name text NOT NULL,
+    email          text NOT NULL,
+    expires_at     timestamptz NOT NULL,
+    interview_id   uuid REFERENCES interviews (id),
+    created_at     timestamptz NOT NULL DEFAULT now()
+);

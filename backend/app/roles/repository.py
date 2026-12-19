@@ -2,7 +2,8 @@ import secrets
 
 import asyncpg
 
-from app.roles.schemas import RoleIn
+from app.config import settings
+from app.roles.schemas import InviteIn, RoleIn
 
 SUMMARY = """
     SELECT r.id, r.token, r.title, r.duration_minutes, r.created_at,
@@ -30,3 +31,24 @@ async def create(pool: asyncpg.Pool, owner_id: int, role: RoleIn) -> asyncpg.Rec
 
 async def list_for_owner(pool: asyncpg.Pool, owner_id: int) -> list[asyncpg.Record]:
     return await pool.fetch(f"{SUMMARY} WHERE r.owner_id = $1 ORDER BY r.created_at DESC", owner_id)
+
+
+async def add_invite(
+    pool: asyncpg.Pool, owner_id: int, role_id: int, token: str, invite: InviteIn
+) -> asyncpg.Record | None:
+    """None when the role is not this recruiter's."""
+    async with pool.acquire() as connection, connection.transaction():
+        role = await connection.fetchrow(
+            "SELECT title, duration_minutes FROM roles WHERE id = $1 AND owner_id = $2", role_id, owner_id
+        )
+        if role:
+            await connection.execute(
+                "INSERT INTO invites (token, role_id, candidate_name, email, expires_at) "
+                "VALUES ($1, $2, $3, $4, now() + make_interval(days => $5))",
+                token,
+                role_id,
+                invite.candidate_name,
+                invite.email,
+                settings.invite_days,
+            )
+    return role

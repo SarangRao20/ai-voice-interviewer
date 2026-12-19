@@ -27,7 +27,7 @@ export function EvidenceDesk({ review }: { review: Review }) {
             <Link className={styles.back} href="/recruiter">← Interviews</Link>
             <h1>{review.candidate}</h1>
             <p>
-              {review.role}, {formatClock(review.durationSeconds)} interview.
+              {review.role}, {formatClock(review.durationSeconds)} interview.{review.email && ` ${review.email}`}
             </p>
             {review.responsiveness && <Responsiveness summary={review.responsiveness} />}
           </div>
