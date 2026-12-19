@@ -1,0 +1,9 @@
+/* The three colours below are read by the canvas. */
+.tape {
+  display: block;
+  width: 100%;
+  height: clamp(8rem, 22vh, 13rem);
+  color: var(--ink);
+  outline-color: var(--accent);
+  border-color: var(--rule);
+}

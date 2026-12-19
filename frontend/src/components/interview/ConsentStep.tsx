@@ -50,40 +50,44 @@ export function ConsentStep({ token, role, onConsent }: Props) {
 
   return (
     <form className={styles.consentForm} onSubmit={submit}>
-      <h1>You will be speaking with an AI interviewer</h1>
-      <ul>
-        <li>
-          {role.question_count} questions, up to {role.duration_minutes} minutes.
-        </li>
-        <li>Your microphone audio is streamed for transcription. The hiring team can review the saved transcript.</li>
-        <li>The hiring team reviews your answers. A person makes the decision, not the AI.</li>
-        <li>You can interrupt, ask for a question again, or stop at any time.</li>
-      </ul>
-      <label className={styles.field}>
-        Your name
-        <input name="name" autoComplete="name" required maxLength={80} defaultValue={role.candidate_name} />
-      </label>
-      {!role.candidate_name && (
+      <div className={styles.terms}>
+        <h1>You will be speaking with an AI interviewer</h1>
+        <ul>
+          <li>
+            {role.question_count} questions, up to {role.duration_minutes} minutes.
+          </li>
+          <li>Your microphone audio is streamed for transcription. The hiring team can review the saved transcript.</li>
+          <li>The hiring team reviews your answers. A person makes the decision, not the AI.</li>
+          <li>You can interrupt, ask for a question again, or stop at any time.</li>
+        </ul>
+      </div>
+      <div className={styles.fields}>
         <label className={styles.field}>
-          Your email
-          <input name="email" type="email" autoComplete="email" required maxLength={200} />
+          Your name
+          <input name="name" autoComplete="name" required maxLength={80} defaultValue={role.candidate_name} />
         </label>
-      )}
-      <label className={styles.field}>
-        Resume (PDF, optional)
-        <input name="resume" type="file" accept="application/pdf" />
-        <span>Adds questions about your own work. It is read once; we keep a short summary and the questions, not the file.</span>
-      </label>
-      <label className={styles.consent}>
-        <input type="checkbox" required />
-        I agree to share my microphone audio and be interviewed by an AI.
-      </label>
-      <p className={styles.error} role="alert">
-        {error}
-      </p>
-      <button className={styles.primary} disabled={busy}>
-        {reading ? "Reading your resume…" : "Agree and check my microphone"}
-      </button>
+        {!role.candidate_name && (
+          <label className={styles.field}>
+            Your email
+            <input name="email" type="email" autoComplete="email" required maxLength={200} />
+          </label>
+        )}
+        <label className={styles.field}>
+          Resume (PDF, optional)
+          <input name="resume" type="file" accept="application/pdf" />
+          <span>Adds questions about your own work. It is read once; we keep a short summary and the questions, not the file.</span>
+        </label>
+        <label className={styles.consent}>
+          <input type="checkbox" required />
+          I agree to share my microphone audio and be interviewed by an AI.
+        </label>
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+        <button className={styles.primary} disabled={busy}>
+          {reading ? "Reading your resume…" : "Agree and check my microphone"}
+        </button>
+      </div>
     </form>
   );
 }

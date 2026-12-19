@@ -135,16 +135,16 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
 
   return (
     <main className={styles.lobby}>
-      <header className={styles.top}><p className={styles.role}>{role.title} interview</p><ThemeToggle /></header>
-      {step === "restoring" && <p role="status">Opening interview…</p>}
+      <header className={styles.top}><p>{role.title} interview</p><ThemeToggle /></header>
+      {step === "restoring" && <p className={styles.narrow} role="status">Opening interview…</p>}
       {step === "consent" && <ConsentStep token={token} role={role} onConsent={consented} />}
       {step === "mic-check" && <MicCheckStep microphone={microphone} onJoin={join} />}
       {step === "done" && (
-        <>
+        <div className={styles.narrow}>
           <h1>{role.used && !interviewId ? "Link already used" : error ? "Call disconnected" : "Interview complete"}</h1>
           {error && !role.used && <button onClick={() => location.reload()}>Reconnect</button>}
           <p>{error || "Thank you for your time. You can close this tab."}</p>
-        </>
+        </div>
       )}
     </main>
   );

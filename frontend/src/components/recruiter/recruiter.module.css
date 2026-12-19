@@ -13,7 +13,7 @@
 .page { width: min(100%,76rem); padding: clamp(2rem,4vw,3.5rem); margin: 0 auto; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--rule); }
 .heading h1 { font-size: 2rem; font-weight: 650; line-height: 1.15; letter-spacing: -.025em; }
-.primary { display: inline-flex; align-items: center; justify-content: center; border: 0; padding: .75rem 1.05rem; color: var(--paper); background: var(--accent); font-weight: 600; text-decoration: none; border-radius: var(--radius); white-space: nowrap; gap: .45rem; transition: filter .18s; }
+.primary { display: inline-flex; align-items: center; justify-content: center; border: 0; padding: .75rem 1.05rem; color: var(--on-accent); background: var(--accent); font-weight: 600; text-decoration: none; border-radius: var(--radius); white-space: nowrap; gap: .45rem; transition: filter .18s; }
 .primary:hover { filter: brightness(1.12); }
 .section { margin-top: 2.25rem; }
 .section h2, .form h2 { display: flex; align-items: center; gap: .7rem; font: 600 1.15rem/1.3 var(--font-ui); letter-spacing: -.01em; margin-bottom: 1rem; }
@@ -35,7 +35,7 @@
 .empty a { margin-top: .6rem; }
 .quiet { padding: 1.3rem 0; border-block: 1px solid var(--rule); }
 .reviews li + li { border-top: 1px solid var(--rule); }
-.reviews a { display: flex; align-items: center; gap: .8rem; text-decoration: none; padding: .95rem 1.2rem; }
+.reviews a { display: flex; align-items: center; gap: .8rem; color: var(--ink); text-decoration: none; padding: .95rem 1.2rem; }
 .reviews a:hover { background: var(--subtle); }
 .reviews a div { display: grid; overflow-wrap: anywhere; }
 .reviews a b { margin-left: auto; color: var(--ink); }

@@ -1,5 +1,5 @@
+import { LiveTape } from "@/components/voice/LiveTape";
 import type { useMicrophone } from "@/hooks/useMicrophone";
-import { LevelMeter } from "./LevelMeter";
 import styles from "./interview.module.css";
 
 interface Props {
@@ -11,12 +11,12 @@ export function MicCheckStep({ microphone, onJoin }: Props) {
   const { state, level, start } = microphone;
 
   return (
-    <>
+    <div className={styles.narrow}>
       <h1>Check your microphone</h1>
       {state === "ready" ? (
         <>
-          <p>Say a sentence. The bars should move while you speak.</p>
-          <LevelMeter level={level} />
+          <p>Say a sentence. It should draw below the line as you speak.</p>
+          <div className={styles.check}><LiveTape below={level} label="Your microphone level" /></div>
           <button className={styles.primary} onClick={onJoin}>
             Start interview
           </button>
@@ -33,6 +33,6 @@ export function MicCheckStep({ microphone, onJoin }: Props) {
           </button>
         </>
       )}
-    </>
+    </div>
   );
 }

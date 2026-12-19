@@ -30,7 +30,7 @@
 }
 
 .intro h1 {
-  font: 470 clamp(2.1rem, 4.5vw, 3.2rem) / 1.08 var(--font-spoken);
+  font: 800 clamp(2.1rem, 4.5vw, 3.2rem) / 1.08 var(--font-ui);
   letter-spacing: -0.03em;
   margin-bottom: 1rem;
 }
