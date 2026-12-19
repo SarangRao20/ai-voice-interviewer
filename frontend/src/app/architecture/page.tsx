@@ -102,7 +102,7 @@ export default function Architecture() {
           </li>
         </ul>
         <p>
-          Speaking over the interviewer fades its voice within about 0.2 s and cancels the rest of the reply.
+          Speaking over the interviewer fades its voice within about 0.2 s. The rest of the reply is cancelled once that speech lasts 0.6 s or turns out to hold words, so a cough does not cut a question in half.
         </p>
       </section>
 
