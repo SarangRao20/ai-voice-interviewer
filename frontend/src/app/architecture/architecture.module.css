@@ -4,16 +4,24 @@
   padding: 1.25rem 1.5rem 5rem;
 }
 
-.nav {
+.nav,
+.nav > div {
   display: flex;
-  justify-content: space-between;
-  margin-bottom: 3.5rem;
+  align-items: center;
+  gap: 1rem;
 }
 
-.nav a:first-child {
-  color: var(--ink);
-  font-weight: 600;
-  text-decoration: none;
+.nav {
+  justify-content: space-between;
+  min-height: 4.5rem;
+  margin: -1.25rem 0 3.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.nav > div a {
+  font-size: 0.9rem;
+  white-space: nowrap;
+  color: var(--muted);
 }
 
 .intro {
@@ -22,15 +30,14 @@
 }
 
 .intro h1 {
-  font-size: clamp(1.9rem, 4vw, 2.6rem);
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  font: 470 clamp(2.1rem, 4.5vw, 3.2rem) / 1.08 var(--font-spoken);
+  letter-spacing: -0.045em;
   margin-bottom: 1rem;
 }
 
 .intro p {
   font-size: 1.125rem;
-  color: #333;
+  color: var(--ink);
 }
 
 .section {
@@ -67,7 +74,7 @@
 }
 
 .facts dd {
-  color: #333;
+  color: var(--ink);
   font-size: 0.95rem;
 }
 

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { QuestionFlow } from "@/components/architecture/QuestionFlow";
 import { SystemMap } from "@/components/architecture/SystemMap";
 import { TurnTimeline } from "@/components/architecture/TurnTimeline";
+import { Brand } from "@/components/workspace/Identity";
+import { ThemeToggle } from "@/components/workspace/ThemeToggle";
 import styles from "./architecture.module.css";
 
 export const metadata: Metadata = {
@@ -16,8 +17,11 @@ export default function Architecture() {
   return (
     <main className={styles.page}>
       <nav className={styles.nav}>
-        <Link href="/">AI Voice Interviewer</Link>
-        <a href={REPO}>Source on GitHub</a>
+        <Brand />
+        <div>
+          <ThemeToggle />
+          <a href={REPO}>GitHub</a>
+        </div>
       </nav>
 
       <header className={styles.intro}>

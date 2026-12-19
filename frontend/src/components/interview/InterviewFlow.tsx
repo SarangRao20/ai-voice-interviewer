@@ -7,6 +7,7 @@ import type { InterviewStatus, PublicRole } from "@/lib/types";
 import { ConsentStep } from "./ConsentStep";
 import { InterviewRoom } from "./InterviewRoom";
 import { MicCheckStep } from "./MicCheckStep";
+import { ThemeToggle } from "@/components/workspace/ThemeToggle";
 import styles from "./interview.module.css";
 
 type Step = "restoring" | "consent" | "mic-check" | "live" | "done";
@@ -133,7 +134,7 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
 
   return (
     <main className={styles.lobby}>
-      <p className={styles.role}>{role.title} interview</p>
+      <header className={styles.top}><p className={styles.role}>{role.title} interview</p><ThemeToggle /></header>
       {step === "restoring" && <p role="status">Opening interview…</p>}
       {step === "consent" && <ConsentStep token={token} role={role} onConsent={consented} />}
       {step === "mic-check" && <MicCheckStep microphone={microphone} onJoin={join} />}

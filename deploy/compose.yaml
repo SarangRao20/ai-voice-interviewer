@@ -1,4 +1,5 @@
 # The whole platform on one machine: docker compose --env-file .env up -d --build
+# CI/CD sets IMAGE_REPO and IMAGE_TAG to pull the images it built instead (deploy/vm-deploy.sh).
 services:
   postgres:
     image: postgres:17
@@ -20,6 +21,7 @@ services:
     restart: unless-stopped
 
   backend:
+    image: ${IMAGE_REPO:-local}/backend:${IMAGE_TAG:-latest}
     build: ../backend
     environment:
       DATABASE_URL: postgresql://app:${POSTGRES_PASSWORD}@postgres:5432/interviewer
@@ -33,6 +35,7 @@ services:
     restart: unless-stopped
 
   frontend:
+    image: ${IMAGE_REPO:-local}/frontend:${IMAGE_TAG:-latest}
     build: ../frontend
     environment:
       API_URL: http://backend:8000

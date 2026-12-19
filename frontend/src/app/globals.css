@@ -1,15 +1,40 @@
 /* Spoken words are set in the serif; everything the software says is in the sans. */
 :root {
-  --paper: #ffffff;
-  --surface: #ffffff;
-  --ink: #111111;
-  --muted: #666666;
-  --rule: #e5e5e5;
-  --accent: #111111;
-  --mark: #ffe566;
-  --warn: #8a5a00;
-  --danger: #b42318;
+  color-scheme: light dark;
+  /* Light is a cool paper; dark is a midnight indigo rather than black. */
+  --paper: light-dark(#f7f7fa, #15172b);
+  --surface: light-dark(#fff, #1d2040);
+  --subtle: light-dark(#ecedf3, #262a4d);
+  --ink: light-dark(#1d1f33, #ecebf7);
+  --muted: light-dark(#5a5c72, #a7a9cb);
+  --rule: light-dark(#d9dae4, #353961);
+  --accent: var(--ink);
+  --mark: light-dark(#f8e4b4, #5a4520);
+  --warn: light-dark(#7a4d0e, #f0c27a);
+  /* The voice stage stays dark in both themes; amber is the voice level. */
+  --stage: light-dark(#1b1e3c, #1f2347);
+  --stage-ink: #eeedf8;
+  --signal: #f5b54a;
+  --danger: light-dark(#a53532, #ffaaa1);
 }
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+button.theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0;
+  font-size: 1.25rem;
+}
+.theme-toggle:hover { border-color: var(--muted); }
 
 * {
   box-sizing: border-box;

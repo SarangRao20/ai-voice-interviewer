@@ -153,7 +153,9 @@ class InterviewSession:
         self._untranscribed += 1
         self._speech_started_at = self._clock()
         self._cancel_nudge()
-        self._cancel_merge_timer()
+        if self._segments:
+            # Keep checking buffered words even if STT never returns this new segment.
+            self._arm_merge_timer()
         self._discard_draft()
         self._interrupted_reply = self._reply_id
         await self._outbox.event({"type": "interrupt", "reply_id": self._reply_id})
@@ -162,7 +164,13 @@ class InterviewSession:
         """`stt_ms` is the recogniser's own processing time for this segment, kept for the latency report."""
         self._untranscribed = max(0, self._untranscribed - 1)
         self._cancel_nudge()
-        if self._ended or self._closing or not text.strip():
+        if self._ended or self._closing:
+            return
+        if not text.strip():
+            if self._segments:
+                self._arm_merge_timer()
+            elif not self._untranscribed:
+                self._arm_nudge()
             return
         self._discard_draft()
         self._nudges_said = 0

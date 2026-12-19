@@ -17,3 +17,6 @@ CLAUDE.md
 .agents/
 .aws/
 .codex/
+
+# Generated code-graph output
+graphify-out/

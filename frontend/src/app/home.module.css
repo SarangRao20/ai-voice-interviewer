@@ -1,23 +1,79 @@
-.page {
-  max-width: 68rem;
-  margin: 0 auto;
-  padding: 1.25rem 1.5rem 3rem;
+.page { max-width: 76rem; margin: auto; padding: 0 clamp(1rem, 4vw, 4rem) 2rem; }
+
+.nav, .nav > div, .footer { display: flex; align-items: center; gap: 1rem; }
+.nav, .footer { justify-content: space-between; }
+.nav { min-height: 4.5rem; }
+.nav a, .footer a { text-decoration: none; }
+.arch, .footer a:last-child { font-size: 0.9rem; color: var(--muted); }
+.arch:hover, .footer a:hover { color: var(--ink); }
+.account {
+  white-space: nowrap;
+  padding: 0.55rem 0.95rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: border-color 0.2s;
+}
+.account:hover { border-color: var(--muted); }
+.narrow { display: none; }
+
+.hero {
   display: grid;
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 2rem 4rem;
+  padding: clamp(2.5rem, 7vw, 5.5rem) 0 clamp(2rem, 4vw, 3rem);
 }
-
-.page nav {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 1.5rem;
+.hero h1 {
+  font: 600 clamp(2.6rem, 6.4vw, 5.4rem) / 0.98 var(--font-ui);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
 }
-
-.page h1 {
-  font-size: 1.75rem;
-  letter-spacing: -0.01em;
+.lede p { font-size: 1.1rem; line-height: 1.55; color: var(--muted); margin-bottom: 1.5rem; max-width: 34rem; }
+.primary {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.85rem 1.35rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 0.2s, box-shadow 0.2s;
 }
+.primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px color-mix(in oklab, var(--signal) 35%, transparent); }
 
-.links {
-  display: flex;
-  gap: 1.5rem;
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem;
+  list-style: none;
+  counter-reset: step;
+  padding: clamp(3rem, 6vw, 4.5rem) 0;
+}
+.steps li { counter-increment: step; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.steps li::before {
+  content: counter(step);
+  display: block;
+  margin-bottom: 0.9rem;
+  font: 400 1.6rem/1 var(--font-spoken);
+  color: var(--muted);
+}
+.steps h2 { font-size: 1.15rem; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 0.35rem; }
+.steps p { color: var(--muted); max-width: 30ch; }
+
+.footer { border-top: 1px solid var(--rule); padding-top: 1rem; }
+
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; }
+  .steps { grid-template-columns: 1fr; gap: 1.5rem; }
+}
+@media (max-width: 580px) {
+  .nav > div { gap: 0.45rem; }
+  .arch, .wide { display: none; }
+  .narrow { display: inline; }
+  .nav > a:first-child { font-size: 0.95rem; }
 }

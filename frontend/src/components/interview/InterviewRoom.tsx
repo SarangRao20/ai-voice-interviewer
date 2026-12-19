@@ -4,6 +4,7 @@ import type { Caption } from "@/lib/interviewCall";
 import { formatClock } from "@/lib/time";
 import type { InterviewStatus, PublicRole } from "@/lib/types";
 import { InterviewerPresence } from "./InterviewerPresence";
+import { ThemeToggle } from "@/components/workspace/ThemeToggle";
 import styles from "./room.module.css";
 
 interface Props {
@@ -38,7 +39,7 @@ export function InterviewRoom(props: Props) {
         <span className={styles.live}>{role.title} interview</span>
         <span className={styles.meta}>
           {progress && <span>{progress}</span>}
-          <time aria-label="Time left">{formatClock(remaining)}</time>
+          <ThemeToggle /><time aria-label="Time left">{formatClock(remaining)}</time>
         </span>
       </header>
 

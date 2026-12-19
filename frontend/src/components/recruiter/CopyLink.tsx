@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export function CopyLink({ path }: { path: string }) {
+export function CopyLink({ path, className }: { path: string; className?: string }) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -10,5 +10,9 @@ export function CopyLink({ path }: { path: string }) {
     setCopied(true);
   }
 
-  return <button onClick={copy}>{copied ? "Link copied" : "Copy candidate link"}</button>;
+  return (
+    <button className={className} type="button" onClick={copy}>
+      {copied ? "Link copied" : "Copy candidate link"}
+    </button>
+  );
 }

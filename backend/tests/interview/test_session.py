@@ -394,3 +394,14 @@ async def test_speaking_cancels_the_nudge(script, outbox):
     await asyncio.sleep(0.12)
     assert "Take your time." not in speaker.spoken
     await session.close()
+
+
+async def test_empty_recognition_after_a_pause_keeps_the_previous_answer(script, outbox):
+    session, _, _ = make(script, outbox, NEXT)
+    await session.start()
+    session.on_transcript("I checked the database.")
+    await session.on_speech_start()
+    session.on_transcript(" ")
+    await outbox.wait_for("reply_end", 2)
+    assert [t.text for t in session.turns if t.speaker == "candidate"] == ["I checked the database."]
+    await session.close()

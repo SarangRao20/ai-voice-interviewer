@@ -1,16 +1,16 @@
 /* The live call. Dark like a video call, so joining feels like stepping into a room. */
 .room {
-  --stage: #0e0f12;
-  --tile: #17191e;
-  --tile-line: #262931;
+  --stage: #121429;
+  --tile: #1b1e3b;
+  --tile-line: #2d3159;
   --text: #ecebe8;
-  --soft: #9a9ca3;
+  --soft: #a3a6c8;
   --glow: #f3e9d2;
   min-height: 100dvh;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  background: var(--stage);
-  color: var(--text);
+  background: light-dark(#f4f4f8, var(--stage));
+  color: var(--ink);
 }
 
 .topbar,
@@ -35,13 +35,14 @@
 
 .meta {
   display: flex;
+  align-items: center;
   gap: 1.25rem;
-  color: var(--soft);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .meta time {
-  color: var(--text);
+  color: var(--ink);
 }
 
 .stage {
@@ -53,6 +54,8 @@
 }
 
 .primary {
+  --muted: var(--soft);
+  color: var(--text);
   position: relative;
   display: grid;
   border-radius: 16px;
@@ -151,7 +154,7 @@
 }
 
 .state {
-  color: var(--soft);
+  color: var(--muted);
 }
 
 .state[data-status="speaking"] {
@@ -178,7 +181,7 @@
   font: 600 0.75rem var(--font-ui);
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--soft);
+  color: var(--muted);
 }
 
 /* Side column */
@@ -193,8 +196,8 @@
 .questionCard,
 .you {
   border-radius: 16px;
-  background: var(--tile);
-  border: 1px solid var(--tile-line);
+  background: light-dark(#fff, var(--tile));
+  border: 1px solid var(--rule);
   padding: 1.25rem;
 }
 
@@ -211,12 +214,12 @@
   list-style: none;
   display: grid;
   gap: 0.45rem;
-  color: var(--soft);
+  color: var(--muted);
   font-size: 0.9rem;
 }
 
 .questionCard p {
-  color: var(--soft);
+  color: var(--muted);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
 }
@@ -240,20 +243,20 @@
   width: 2.75rem;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #2a2d35;
+  background: light-dark(#e3e4e0, #2a2d35);
   font-weight: 600;
   box-shadow: 0 0 0 calc(var(--mic) * 6px) rgb(99 211 155 / 0.55);
   transition: box-shadow 80ms linear;
 }
 
 .muted {
-  color: var(--soft);
+  color: var(--muted);
 }
 
 .mutedBadge {
   margin-left: auto;
   font-size: 0.8rem;
-  color: #ff9592;
+  color: var(--danger);
 }
 
 /* Controls */
@@ -265,13 +268,13 @@
 .controls button {
   border-radius: 999px;
   padding: 0.6rem 1.2rem;
-  background: var(--tile);
-  border: 1px solid var(--tile-line);
-  color: var(--text);
+  background: light-dark(#fff, var(--tile));
+  border: 1px solid var(--rule);
+  color: var(--ink);
 }
 
 .controls button[aria-pressed="true"] {
-  background: #2a2d35;
+  background: light-dark(#e3e4e0, #2a2d35);
 }
 
 .controls .leave {

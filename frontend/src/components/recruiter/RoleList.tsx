@@ -5,22 +5,28 @@ import styles from "./recruiter.module.css";
 
 export function RoleList({ roles }: { roles: RoleSummary[] }) {
   if (roles.length === 0) {
-    return <p className={styles.empty}>No interviews yet. Create one below and send the link to candidates.</p>;
+    return <div className={styles.empty}>
+      <strong>Create your first interview role</strong>
+      <span>Choose the questions and what a strong answer should cover.</span>
+      <Link href="/recruiter/new">Set up a role →</Link>
+    </div>;
   }
 
   return (
     <ul className={styles.roles}>
       {roles.map((role) => (
         <li key={role.id}>
-          <div>
-            <h3>{role.title}</h3>
-            <p>
-              {role.question_count} questions, {role.duration_minutes} minutes.{" "}
-              {role.interview_count === 1 ? "1 candidate" : `${role.interview_count} candidates`} so far.
-            </p>
+          <div className={styles.roleTitle}>
+            <div><h3>{role.title}</h3>
+            <p className={styles.meta}>
+              {role.question_count} {role.question_count === 1 ? "question" : "questions"} · {role.duration_minutes} min ·{" "}
+              {role.interview_count === 1 ? "1 candidate" : `${role.interview_count} candidates`}
+            </p></div>
           </div>
-          <Link href={`/interview/${role.token}`}>Preview</Link>
-          <CopyLink path={`/interview/${role.token}`} />
+          <div className={styles.actions}>
+            <CopyLink path={`/interview/${role.token}`} className={styles.copy} />
+            <Link href={`/interview/${role.token}`}>Candidate preview ↗</Link>
+          </div>
         </li>
       ))}
     </ul>

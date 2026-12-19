@@ -12,7 +12,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${ui.variable} ${spoken.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${ui.variable} ${spoken.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `try{const t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch{}` }} />
+      </head>
       <body>{children}</body>
     </html>
   );

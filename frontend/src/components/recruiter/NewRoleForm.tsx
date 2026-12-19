@@ -28,6 +28,7 @@ export function NewRoleForm() {
     setError("");
     try {
       await postJson("/api/roles", { title, duration_minutes: minutes, questions });
+      router.replace("/recruiter");
       router.refresh();
     } catch (failure) {
       setError((failure as Error).message);
@@ -38,7 +39,10 @@ export function NewRoleForm() {
 
   return (
     <form className={styles.form} onSubmit={submit}>
-      <h2>New interview</h2>
+      <h2>Role details</h2>
+      <p className={styles.note}>
+        Edit the example questions and criteria, then create a candidate link.
+      </p>
       <div className={styles.row}>
         <label>
           Role
@@ -71,7 +75,7 @@ export function NewRoleForm() {
           </label>
           <label>
             Question, spoken word for word
-            <textarea value={question.text} onChange={(event) => update(index, "text", event.target.value)} required maxLength={500} rows={2} />
+            <textarea value={question.text} onChange={(event) => update(index, "text", event.target.value)} required maxLength={500} rows={3} />
           </label>
           <label>
             What should a strong answer demonstrate? One observable point per line.
@@ -80,7 +84,7 @@ export function NewRoleForm() {
               onChange={(event) => update(index, "expectation", event.target.value)}
               required
               maxLength={600}
-              rows={2}
+              rows={4}
             />
           </label>
           {questions.length > 1 && (

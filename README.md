@@ -30,7 +30,7 @@ strong answer demonstrates, one observable point per line, for example *"Isolate
 cause"* or *"Verifies that the fix worked"*. These points are never shown to the candidate. The
 recruiter shares one link per role.
 
-![Recruiter dashboard with roles, completed interviews and the role form](docs/screenshots/recruiter.png)
+![Recruiter workspace with open roles, candidate links and completed interviews](docs/screenshots/recruiter.png)
 
 ### 2. The candidate consents, then talks
 
@@ -245,15 +245,13 @@ You need Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node 20+ with pnpm,
 a [Gnani](https://gnani.ai) API key and a Google AI Studio key.
 
 ```sh
-./scripts/dev-db.sh                      # Postgres on :5433, Redis on :6380
-
-cd backend
-cp .env.example .env                     # add GNANI_API_KEY and GOOGLE_API_KEY
-uv run --env-file .env uvicorn app.main:app --reload --port 8000
-
-cd frontend                              # in a second terminal
-pnpm install && pnpm dev                 # http://localhost:3000
+./dev.sh
 ```
+
+Open http://localhost:3000. The launcher starts local Postgres and Redis, installs the locked
+dependencies, and runs FastAPI and Next.js. On first use it creates `backend/.env` from the example.
+Set `GNANI_API_KEY` and `GOOGLE_API_KEY` there and restart the launcher for live voice.
+Ctrl+C stops both app servers. To also stop Postgres and Redis, run `./scripts/dev-db.sh stop`.
 
 Sign up at `/login`, create a role, and open its candidate link in another browser profile.
 
@@ -282,6 +280,18 @@ docker compose --env-file .env up -d --build
 
 Caddy sends `/ws/*` and `/api/*` to FastAPI and everything else to Next.js. Redeploying restarts the
 backend; interviews in progress resume from their last checkpoint when the browser reconnects.
+
+**Continuous deployment.** `.github/workflows/deploy.yml` runs ruff, pytest against Postgres and Redis
+service containers, ESLint and the TypeScript check on every push and pull request. On a push to
+`main` it also builds both images in GitHub Actions and pushes them to GitHub Container Registry,
+tagged with the commit. Then it connects to the VM over SSH, checks out that commit and runs
+`deploy/vm-deploy.sh`. The script pulls the images, restarts only what changed and waits for
+`/api/health` over HTTPS. The VM never builds: a Next.js build on a 1 GB machine takes minutes and
+would compete with live calls for memory. Deploys run one at a time, and an older commit never
+replaces a newer one. `deploy/.env` stays on the VM and is never in the repository.
+
+The workflow needs four repository secrets. `VM_HOST` and `VM_USER` say where to connect. `VM_SSH_KEY`
+is a key used only for deploys. `VM_KNOWN_HOSTS` pins the VM's host key.
 
 ---
 

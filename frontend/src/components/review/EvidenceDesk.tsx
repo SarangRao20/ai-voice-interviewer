@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { Evidence, Review } from "@/lib/types";
 import { formatClock } from "@/lib/time";
@@ -8,15 +9,10 @@ import { DecisionBar } from "./DecisionBar";
 import { Responsiveness } from "./Responsiveness";
 import { RubricList } from "./RubricList";
 import { Transcript } from "./Transcript";
+import { ThemeToggle } from "@/components/workspace/ThemeToggle";
 import styles from "./review.module.css";
 
-interface Props {
-  review: Review;
-  /** Shows only the rubric and transcript, for use inside another page. */
-  embedded?: boolean;
-}
-
-export function EvidenceDesk({ review, embedded = false }: Props) {
+export function EvidenceDesk({ review }: { review: Review }) {
   const [selected, setSelected] = useState<Evidence | null>(null);
 
   function select(evidence: Evidence) {
@@ -25,22 +21,21 @@ export function EvidenceDesk({ review, embedded = false }: Props) {
   }
 
   return (
-    <div className={embedded ? `${styles.desk} ${styles.embedded}` : styles.desk}>
-      {!embedded && (
-        <header>
+    <div className={styles.desk}>
+      <header>
           <div>
+            <Link className={styles.back} href="/recruiter">← Interviews</Link>
             <h1>{review.candidate}</h1>
             <p>
               {review.role}, {formatClock(review.durationSeconds)} interview.
             </p>
             {review.responsiveness && <Responsiveness summary={review.responsiveness} />}
           </div>
-          <SignOutButton />
-        </header>
-      )}
+          <div className={styles.tools}><ThemeToggle /><SignOutButton /></div>
+      </header>
       <RubricList review={review} selected={selected} onSelect={select} />
       <Transcript turns={review.transcript} selected={selected} />
-      {!embedded && review.id && <DecisionBar id={review.id} saved={review.decision ?? null} />}
+      {review.id && <DecisionBar id={review.id} saved={review.decision ?? null} />}
     </div>
   );
 }
