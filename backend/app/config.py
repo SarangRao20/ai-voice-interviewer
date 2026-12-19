@@ -12,8 +12,13 @@ class Settings(BaseSettings):
     login_window_seconds: int = 15 * 60
 
     # Measured on 2026-12-19: 3.1-flash-lite answered in about 1 s warm; 3.5-flash-lite returned 503s.
-    # Gnani's model, used for every language task. It is reached with the speech key.
+    # Gnani's model, reached with the speech key: introductions, question writing and the backup.
     llm_model: str = "evon-v3.5"
+    # Used for reading answers and the analysis, when a key is set; Evon does both without one.
+    google_api_key: str = ""
+    gemini_model: str = "gemini-3.1-flash-lite"
+    # For the analysis, tried in order: the newest are often busy or out of quota. Evon comes last.
+    analysis_models: str = "gemini-4-helium,gemini-3.6-flash,gemini-3.5-flash"
     # A slow model reply would stall the conversation, so past this the interview moves on.
     agent_timeout_seconds: float = 4.0
 

@@ -10,8 +10,11 @@ from typing import Literal
 from uuid import UUID
 
 import asyncpg
+from google import genai
+from google.genai import types
 from pydantic import BaseModel, ValidationError
 
+from app.config import settings
 from app.interview import evon
 from app.interview.assessment import LONG_QUOTE, non_answer, substantial
 
@@ -178,7 +181,22 @@ def parse(text: str) -> Reading:
 
 
 async def _read(transcript: str) -> Reading:
-    """The model occasionally returns broken JSON, which a second attempt usually fixes."""
+    """The strongest listed Gemini model that answers, then Evon."""
+    models = [name.strip() for name in settings.analysis_models.split(",") if name.strip()]
+    for model in models if settings.google_api_key else []:
+        try:
+            async with asyncio.timeout(TIMEOUT_SECONDS), genai.Client().aio as client:
+                reply = await client.models.generate_content(
+                    model=model,
+                    contents=transcript,
+                    config=types.GenerateContentConfig(
+                        system_instruction=INSTRUCTION, response_mime_type="application/json"
+                    ),
+                )
+            return parse(reply.text)
+        except Exception:
+            log.warning("analysis model %s did not answer, trying the next", model, exc_info=True)
+    # Evon occasionally returns broken JSON, which a second attempt usually fixes.
     for attempt in (1, 2):
         text = await evon.ask(INSTRUCTION, transcript, TIMEOUT_SECONDS, max_tokens=MAX_TOKENS)
         try:

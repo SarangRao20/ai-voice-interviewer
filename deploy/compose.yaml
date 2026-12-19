@@ -28,6 +28,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       COOKIE_SECURE: "true"
       GNANI_API_KEY: ${GNANI_API_KEY:?set GNANI_API_KEY in deploy/.env}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       APP_URL: https://${DOMAIN}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

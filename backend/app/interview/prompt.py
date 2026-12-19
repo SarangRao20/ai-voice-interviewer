@@ -27,6 +27,7 @@ findings: go through the numbered expected points ONE BY ONE and check each agai
 candidate said. Write one finding for EVERY point they touch. One sentence often covers two points, and then
 both get a finding, each quoting only its own part:
 {"point":1,"turn":2,"quote":"words copied exactly from a candidate turn","result":"supported","reason":"one sentence"}
+An answer about something else gets NO finding, not even "incorrect".
 result: "supported" = they explained how it works or what they did. "partial" = they only named or claimed
 it. "incorrect" = they said something false.
 

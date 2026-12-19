@@ -27,7 +27,7 @@ export default function Architecture() {
       <header className={styles.intro}>
         <h1>How the interviewer listens, decides and replies</h1>
         <p>
-          A candidate talks to the interviewer over a WebSocket. Gnani turns their speech into text, Gnani Evon reads the
+          A candidate talks to the interviewer over a WebSocket. Gnani turns their speech into text, a model reads the
           answer, a small rules engine picks what happens next, and Gnani speaks the reply. Each step is chosen so the
           pause after an answer feels like a person thinking, not a system loading.
         </p>
@@ -132,7 +132,7 @@ export default function Architecture() {
             </tr>
             <tr>
               <th scope="row">Model</th>
-              <td>Gnani Evon v3.5 through Google ADK; replies are JSON, checked by code</td>
+              <td>Gemini for answers and analysis, Gnani Evon for the rest and as backup, through Google ADK; code checks every reply</td>
             </tr>
             <tr>
               <th scope="row">Backend</th>

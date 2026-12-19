@@ -29,7 +29,7 @@ Docs: https://docs.gnani.ai/api/STT/stt-websocket.md
 - Transcript arrived about 1.7 s after the speech ended (silence threshold 500 ms plus processing);
   the service reported 0.7 to 1.0 s of processing.
 
-## Gemini via Google ADK (earlier choice, no longer used)
+## Gemini via Google ADK
 
 - `gemini-3.1-flash-lite`: about 2.1 s for the first call, 1.0 s after that; probed the missing
   point (what happens after a role is revoked) as intended.
