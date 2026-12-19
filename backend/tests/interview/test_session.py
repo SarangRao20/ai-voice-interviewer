@@ -110,7 +110,7 @@ async def test_blank_transcripts_are_ignored(script, outbox):
 
 
 async def test_probe_is_spoken_then_the_limit_moves_on(script, outbox):
-    session, proposer, speaker = make(script, outbox, PROBE, PROBE)
+    session, proposer, speaker = make(script, outbox, PROBE, PROBE, PROBE)
     await session.start()
 
     session.on_transcript("The role was in the JWT.")
@@ -120,6 +120,9 @@ async def test_probe_is_spoken_then_the_limit_moves_on(script, outbox):
 
     session.on_transcript("The server checks the database.")
     await outbox.wait_for("reply_end", 3)
+    assert speaker.spoken[-1] == PROBE.probe
+    session.on_transcript("It caches it for a minute.")
+    await outbox.wait_for("reply_end", 4)
     assert speaker.spoken[-1].endswith(script.questions[1].text)
     assert {"type": "question", "index": 1, "total": 2, "text": script.questions[1].text} in outbox.events
     # The agent sees only this question's conversation, not earlier ones.

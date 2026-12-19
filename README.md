@@ -55,9 +55,9 @@ Reject with a reason. The AI never makes that call.
 
 ## Resume questions
 
-A candidate may attach a PDF resume. It is read once, when attached, to write two questions about their own
-projects, asked before the role's questions. The file is not stored, and during the call the model sees only
-the question being discussed, so the resume is never resent. The role's questions stay identical for every
+A candidate may attach a PDF resume. It is read once, when attached, into a profile of about 120 words and
+four questions about their own projects: one to warm up, three after the role's questions. The file is not
+stored or resent; during the call the model sees only that short profile and the current question. The role's questions stay identical for every
 candidate; the resume ones are labelled on the review.
 
 ---
@@ -73,7 +73,7 @@ interviews consistent between candidates and hard to talk your way around.
 - **One purposeful follow-up.** After an answer, the model reports which of the recruiter's points
   the candidate supported, with quotes. If an important point is missing and there is time, the
   interviewer asks one neutral follow-up built on the candidate's own words, then moves on. At most
-  one probe and one repeat per question.
+  two follow-ups and one repeat per question.
 - **Time for every question.** A follow-up is only allowed if enough time remains for it *and* for the
   questions not yet asked. A short but complete answer is never probed just for being short.
 - **Knows when you are done talking.** The speech recogniser closes a segment after 250 ms of silence,

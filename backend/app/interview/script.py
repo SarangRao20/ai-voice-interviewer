@@ -8,6 +8,8 @@ def build_script(role: Mapping) -> Script:
     return Script(
         role=role["title"],
         duration_seconds=role["duration_minutes"] * 60,
+        candidate=role.get("candidate_name") or "",
+        profile=role.get("profile") or "",
         questions=tuple(
             Question(
                 q["id"],

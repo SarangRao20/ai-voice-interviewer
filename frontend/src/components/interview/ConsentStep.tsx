@@ -72,7 +72,7 @@ export function ConsentStep({ token, role, onConsent }: Props) {
       <label className={styles.field}>
         Resume (PDF, optional)
         <input name="resume" type="file" accept="application/pdf" />
-        <span>Adds two questions about your own work. It is read once and the file is not kept.</span>
+        <span>Adds questions about your own work. It is read once; we keep a short summary and the questions, not the file.</span>
       </label>
       <label className={styles.consent}>
         <input type="checkbox" required />

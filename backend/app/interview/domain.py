@@ -11,6 +11,7 @@ class Action(StrEnum):
     PROBE = "probe"
     NEXT_QUESTION = "next_question"
     REPEAT = "repeat"
+    WAIT = "wait"
     END = "end"
 
 
@@ -29,6 +30,9 @@ class Script:
     role: str
     questions: tuple[Question, ...]
     duration_seconds: int
+    # Who is being interviewed. The profile is a short summary of their resume, empty without one.
+    candidate: str = ""
+    profile: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +57,11 @@ class Proposal(BaseModel):
     findings: list[dict] = Field(default_factory=list)
     assessed: bool = False
     clarify: bool = False
+    # A few words showing the answer was heard, and the same question in simpler words.
+    ack: str = ""
+    rephrase: str = ""
+    # Changes only how the next line is said. It is never stored or shown to the recruiter.
+    nervous: bool = False
     action: Action = Field(description="The next move.")
     probe: str = Field(
         default="",
@@ -67,3 +76,5 @@ class Decision:
     progress: Progress
     # True when the engine replaced the agent's proposal, kept for the audit trail.
     overridden: bool = False
+    # Said just before `say`, in the same breath: an acknowledgement or a reassurance.
+    lead: str = ""

@@ -26,8 +26,9 @@ def test_probe_is_spoken_and_counted(script, start):
     assert decision.progress.probes_used == 1
 
 
-def test_second_probe_becomes_next_question(script, start):
+def test_third_probe_becomes_next_question(script, start):
     probed = next_move(script, start, PROBE, EARLY).progress
+    probed = next_move(script, probed, PROBE, EARLY).progress
     decision = next_move(script, probed, PROBE, EARLY)
     assert decision.action is Action.NEXT_QUESTION and decision.overridden
     assert decision.say.endswith(script.questions[1].text)

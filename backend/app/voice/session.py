@@ -46,7 +46,7 @@ NUDGES = (
 
 def fixed_lines() -> list[str]:
     """Lines this module may speak, so their audio can be prepared before the call needs it."""
-    return [*FILLERS, *(text for _, text in NUDGES)]
+    return [*FILLERS, *(text for _, text in NUDGES)] + [engine.TAKE_YOUR_TIME]
 
 
 class Outbox(Protocol):
@@ -62,6 +62,12 @@ class Proposer(Protocol):
     async def propose(
         self, script: Script, progress: Progress, transcript: Sequence[Turn], remaining_seconds: float
     ) -> Proposal: ...
+
+
+async def _chain(*streams: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+    for stream in streams:
+        async for chunk in stream:
+            yield chunk
 
 
 class InterviewSession:
@@ -143,7 +149,7 @@ class InterviewSession:
         else:
             decision = engine.opening(self._script)
             self._progress = decision.progress
-            await self._record(Turn("interviewer", decision.say))
+            await self._record(Turn("interviewer", f"{decision.lead} {decision.say}".strip()))
             await self._announce_question()
             await self._say(decision.say, scripted=True)
         await self._listen()
@@ -298,7 +304,9 @@ class InterviewSession:
         if decision.action in (Action.NEXT_QUESTION, Action.PROBE):
             await self._announce_question()
         spoke_at = await self._say(
-            decision.say, scripted=decision.action in (Action.NEXT_QUESTION, Action.END)
+            decision.say,
+            scripted=decision.action in (Action.NEXT_QUESTION, Action.END, Action.WAIT),
+            lead=decision.lead,
         )
         if timing and spoke_at is not None:
             # Saved with the next turn, or when the interview ends: an extra write here would race a refresh.
@@ -407,7 +415,9 @@ class InterviewSession:
             }
         )
 
-    async def _say(self, text: str, *, scripted: bool = False, caption: bool = True) -> float | None:
+    async def _say(
+        self, text: str, *, scripted: bool = False, caption: bool = True, lead: str = ""
+    ) -> float | None:
         """Returns when the first audio was sent, or None if none was (interrupted or speech failed)."""
         async with self._speech_lock:
             audio = (
@@ -415,7 +425,10 @@ class InterviewSession:
                 if scripted and self._script_audio
                 else self._speaker.stream(text)
             )
-            return await self._stream_reply(text if caption else "", audio)
+            if lead:
+                # One reply, so an interruption stops both and the line keeps its prepared audio.
+                audio = _chain(self._speaker.stream(lead), audio)
+            return await self._stream_reply(f"{lead} {text}".strip() if caption else "", audio)
 
     async def _stream_reply(self, text: str, audio: AsyncIterator[bytes]) -> float | None:
         self._reply_id += 1

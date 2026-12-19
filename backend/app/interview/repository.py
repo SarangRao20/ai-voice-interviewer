@@ -49,7 +49,7 @@ async def claim(pool: asyncpg.Pool, interview_id: UUID, connection_id: UUID):
     return await pool.fetchrow(
         "UPDATE interviews i SET connection_id=$2, status='live', started_at=COALESCE(started_at, now()) "
         "FROM roles r WHERE i.id=$1 AND i.role_id=r.id AND i.status <> 'ended' "
-        "RETURNING i.checkpoint, r.title, r.duration_minutes, COALESCE(i.questions, r.questions) AS questions, "
+        "RETURNING i.checkpoint, i.candidate_name, i.profile, r.title, r.duration_minutes, COALESCE(i.questions, r.questions) AS questions, "
         "extract(epoch FROM now()-i.started_at)::float8 AS elapsed",
         interview_id,
         connection_id,

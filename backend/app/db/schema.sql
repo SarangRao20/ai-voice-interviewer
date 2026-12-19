@@ -48,6 +48,8 @@ ALTER TABLE interviews ADD COLUMN IF NOT EXISTS candidate_email text;
 ALTER TABLE interviews ADD COLUMN IF NOT EXISTS thanked_at timestamptz;
 -- This candidate's questions when some were written from their resume; null means the role's.
 ALTER TABLE interviews ADD COLUMN IF NOT EXISTS questions jsonb;
+-- A few lines summarising the resume, so the interviewer knows who it is talking to.
+ALTER TABLE interviews ADD COLUMN IF NOT EXISTS profile text;
 
 -- A link for one named candidate. It starts one interview and then stops working.
 CREATE TABLE IF NOT EXISTS invites (

@@ -7,7 +7,7 @@ const NODES: Node[] = [
   { id: "listen", x: 200, y: 95, w: 150, text: "Listen to the answer" },
   { id: "model", x: 400, y: 95, w: 170, text: "Model proposes a move", tone: "mark" },
   { id: "rules", x: 620, y: 95, w: 150, text: "Engine checks it" },
-  { id: "probe", x: 830, y: 0, w: 140, text: "One follow-up" },
+  { id: "probe", x: 830, y: 0, w: 140, text: "Follow-up" },
   { id: "repeat", x: 830, y: 62, w: 140, text: "Repeat once" },
   { id: "next", x: 830, y: 128, w: 140, text: "Next question" },
   { id: "end", x: 830, y: 190, w: 140, text: "Close" },
@@ -32,7 +32,7 @@ export function QuestionFlow() {
           <title id="flow-title">How one question is handled</title>
           <desc id="flow-desc">
             The interviewer asks the question and listens. The model reads the answer and proposes a move. The engine checks
-            it against fixed limits and picks one of four outcomes: one follow-up, repeat once, next question, or close. A
+            it against fixed limits and picks one of four outcomes: a follow-up (two at most), repeat once, next question, or close. A
             follow-up and a repeat both lead back to listening.
           </desc>
           <defs>

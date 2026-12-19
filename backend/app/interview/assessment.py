@@ -1,5 +1,6 @@
 """Convert semantic observations into a verifiable assessment and a permitted next move."""
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -16,7 +17,10 @@ class Finding(BaseModel):
 
 
 class Observation(BaseModel):
-    intent: Literal["answer", "unclear_audio", "repeat", "skip", "stop"]
+    intent: Literal["answer", "unclear_audio", "repeat", "clarify", "thinking", "skip", "stop"]
+    mood: Literal["calm", "nervous"] = "calm"
+    ack: str = Field(default="", description="At most 12 words reflecting what they said. No praise, no verdict.")
+    rephrase: str = Field(default="", description="For clarify: the current question in simpler words.")
     findings: list[Finding]
     probe: str = Field(default="", description="One neutral question clarifying a missing detail.")
     basis: str = Field(
@@ -26,14 +30,20 @@ class Observation(BaseModel):
 
 def interpret(observation: Observation, question: Question, turns: list[Turn]) -> Proposal:
     intent = observation.intent
+    nervous = observation.mood == "nervous"
     if intent != "answer":
         actions = {
             "repeat": Action.REPEAT,
             "unclear_audio": Action.REPEAT,
+            "clarify": Action.REPEAT,
+            "thinking": Action.WAIT,
             "stop": Action.END,
             "skip": Action.NEXT_QUESTION,
         }
-        return Proposal(action=actions[intent], clarify=intent == "unclear_audio")
+        rephrase = observation.rephrase.strip() if intent == "clarify" else ""
+        return Proposal(
+            action=actions[intent], clarify=intent == "unclear_audio", rephrase=rephrase, nervous=nervous
+        )
 
     points = question.expectation.splitlines()
     findings = {}
@@ -51,8 +61,22 @@ def interpret(observation: Observation, question: Question, turns: list[Turn]) -
 
     complete = len(findings) == len(points) and all(f["result"] == "supported" for f in findings.values())
     probe = observation.probe.strip()
-    grounded = observation.basis.strip() and observation.basis in turns[-1].text
+    grounded = _plain(observation.basis) and _plain(observation.basis) in _plain(turns[-1].text)
     action = (
         Action.PROBE if not complete and grounded and 0 < len(probe.split()) <= 25 else Action.NEXT_QUESTION
     )
-    return Proposal(action=action, probe=probe, findings=list(findings.values()), assessed=True)
+    ack = " ".join(observation.ack.split())
+    return Proposal(
+        action=action,
+        probe=probe,
+        findings=list(findings.values()),
+        assessed=True,
+        # A long or questioning "acknowledgement" would compete with the next question.
+        ack=ack if ack and len(ack.split()) <= 15 and "?" not in ack else "",
+        nervous=nervous,
+    )
+
+
+def _plain(text: str) -> str:
+    """Speech recognition varies case and punctuation, which should not decide whether to follow up."""
+    return " ".join(re.sub(r"[^\w\s]", " ", text.casefold()).split())
