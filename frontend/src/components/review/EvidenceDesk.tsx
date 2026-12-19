@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft } from "@/components/workspace/Icons";
 import Link from "next/link";
 import { useState } from "react";
 import type { Evidence, Review } from "@/lib/types";
@@ -24,7 +25,7 @@ export function EvidenceDesk({ review }: { review: Review }) {
     <div className={styles.desk}>
       <header>
           <div>
-            <Link className={styles.back} href="/recruiter">← Interviews</Link>
+            <Link className={styles.back} href="/recruiter"><ArrowLeft /> Interviews</Link>
             <h1>{review.candidate}</h1>
             <p>
               {review.role}, {formatClock(review.durationSeconds)} interview.{review.email && ` ${review.email}`}

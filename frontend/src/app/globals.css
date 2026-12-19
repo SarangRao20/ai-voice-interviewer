@@ -16,6 +16,15 @@
   --stage-ink: #eeedf8;
   --signal: #f5b54a;
   --danger: light-dark(#a53532, #ffaaa1);
+  --good: light-dark(#e3eed4, #2f4a33);
+  --good-ink: light-dark(#2f4620, #cfeabf);
+  --partial: light-dark(#f7e9cd, #4d3d1d);
+  --partial-ink: light-dark(#6f4c16, #f4d79a);
+  --bad: light-dark(#f7dcd8, #53292b);
+  --bad-ink: light-dark(#7f2a22, #ffc2ba);
+  /* One radius for things you press or type in, one for surfaces. */
+  --radius: 10px;
+  --radius-surface: 14px;
 }
 
 :root[data-theme="light"] { color-scheme: light; }
@@ -27,14 +36,17 @@ button.theme-toggle {
   flex: none;
   width: 2.5rem;
   height: 2.5rem;
-  border: 1px solid var(--rule);
   border-radius: 50%;
-  background: var(--surface);
-  color: var(--ink);
   padding: 0;
-  font-size: 1.25rem;
 }
-.theme-toggle:hover { border-color: var(--muted); }
+/* Shows where the click leads: a moon in light, a sun in dark. */
+.theme-sun { display: none; }
+:root[data-theme="dark"] .theme-sun { display: block; }
+:root[data-theme="dark"] .theme-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-sun { display: block; }
+  :root:not([data-theme="light"]) .theme-moon { display: none; }
+}
 
 * {
   box-sizing: border-box;
@@ -67,13 +79,20 @@ input[type="password"],
 input[type="number"],
 select {
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface);
-  padding: 0.5rem 0.9rem;
+  padding: 0.55rem 0.95rem;
+  transition: border-color 0.18s, background-color 0.18s, filter 0.18s;
 }
 
 button {
   cursor: pointer;
+}
+
+button:not(:disabled):hover,
+input:hover,
+textarea:hover {
+  border-color: var(--muted);
 }
 
 button:disabled {
@@ -89,6 +108,13 @@ button:disabled {
 a {
   color: var(--accent);
 }
+
+::selection { background: color-mix(in oklab, var(--signal) 45%, transparent); }
+input, textarea { caret-color: light-dark(#9a5f00, var(--signal)); accent-color: var(--accent); }
+html { scrollbar-color: var(--rule) transparent; }
+a { text-underline-offset: 0.22em; }
+h1, h2, h3 { text-wrap: balance; }
+time, small { font-variant-numeric: tabular-nums; }
 
 @media (prefers-reduced-motion: reduce) {
   * {

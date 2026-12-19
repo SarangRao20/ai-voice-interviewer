@@ -1,3 +1,4 @@
+import { ArrowRight, Plus } from "@/components/workspace/Icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -29,8 +30,8 @@ async function RecruiterHome() {
   return (
     <WorkspaceShell name={me.name}>
       <header className={styles.heading}>
-        <div><p>Recruiter workspace</p><h1>Interviews</h1></div>
-        <Link className={styles.primary} href="/recruiter/new">＋ New role</Link>
+        <h1>Interviews</h1>
+        <Link className={styles.primary} href="/recruiter/new"><Plus /> New role</Link>
       </header>
       <section className={styles.section}>
         <h2>Open roles <small>{roles.length}</small></h2>
@@ -44,7 +45,7 @@ async function RecruiterHome() {
               <Link href={`/recruiter/${item.id}`}>
                 <span className={styles.avatar} aria-hidden="true">{item.candidate_name.charAt(0).toUpperCase()}</span>
                 <div><strong>{item.candidate_name}</strong><span>{item.title}</span></div>
-                <b aria-hidden="true">→</b>
+                <b><ArrowRight /></b>
               </Link>
             </li>)}
           </ul>

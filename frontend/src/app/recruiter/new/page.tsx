@@ -13,7 +13,7 @@ export default function NewRolePage() {
 async function RoleSetup() {
   const me = await getForRecruiter<{ name: string }>("/api/auth/me");
   return <WorkspaceShell name={me.name} creating>
-    <header className={styles.heading}><div><p>Interview setup</p><h1>New role</h1></div></header>
+    <header className={styles.heading}><h1>New role</h1></header>
     <NewRoleForm />
   </WorkspaceShell>;
 }

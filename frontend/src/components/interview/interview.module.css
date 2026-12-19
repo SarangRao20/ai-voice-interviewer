@@ -1,20 +1,31 @@
 .lobby {
-  max-width: 34rem;
+  width: min(100%, 36rem);
   margin: 0 auto;
-  padding: 12vh 1.5rem 3rem;
+  padding: clamp(1.5rem, 8vh, 5rem) 1.25rem 3rem;
   display: grid;
+  align-content: start;
   gap: 1.25rem;
-  justify-items: start;
 }
 
 .lobby h1 {
-  font: 400 2rem/1.2 var(--font-spoken);
+  font: 500 2rem/1.2 var(--font-spoken);
+  letter-spacing: -0.02em;
 }
 
 .lobby ul {
-  padding-left: 1.1rem;
-  display: grid;
-  gap: 0.4rem;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.lobby li {
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--muted);
+}
+
+.lobby li:first-child {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .role {
@@ -24,45 +35,75 @@
 .consentForm {
   display: grid;
   gap: 1.25rem;
-  justify-items: start;
 }
 
 .field {
   display: grid;
-  gap: 0.3rem;
-  width: min(20rem, 100%);
+  gap: 0.35rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.field input {
+  width: 100%;
+  min-height: 2.85rem;
+  font-weight: 400;
 }
 
 .error {
-  min-height: 1.5rem;
   color: var(--danger);
+}
+
+.error:empty {
+  display: none;
 }
 
 .consent {
   display: flex;
-  gap: 0.6rem;
+  gap: 0.7rem;
   align-items: baseline;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.consent:has(:checked) {
+  border-color: var(--accent);
 }
 
 .lobby .primary {
+  min-height: 3rem;
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--surface);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.lobby .primary:not(:disabled):hover {
+  filter: brightness(1.12);
 }
 
 .meter {
-  display: inline-flex;
-  gap: 3px;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 1.5rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
 }
 
 .meter span {
-  width: 4px;
-  height: 18px;
+  width: 6px;
+  height: 36px;
+  border-radius: 3px;
   background: var(--rule);
 }
 
 .meter span[data-on="true"] {
-  background: var(--accent);
+  background: var(--signal);
 }
 
 .top { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 1rem; }

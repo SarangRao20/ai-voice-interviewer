@@ -29,7 +29,7 @@
 }
 .hero h1 {
   font: 600 clamp(2.6rem, 6.4vw, 5.4rem) / 0.98 var(--font-ui);
-  letter-spacing: -0.045em;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
 .lede p { font-size: 1.1rem; line-height: 1.55; color: var(--muted); margin-bottom: 1.5rem; max-width: 34rem; }

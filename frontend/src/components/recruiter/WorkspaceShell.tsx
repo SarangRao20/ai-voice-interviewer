@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Plus, Rows } from "@/components/workspace/Icons";
 import { Brand } from "@/components/workspace/Identity";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { ThemeToggle } from "@/components/workspace/ThemeToggle";
@@ -11,8 +12,8 @@ export function WorkspaceShell({ name, creating = false, children }: { name: str
       <aside className={styles.sidebar}>
         <Brand />
         <nav aria-label="Recruiter workspace">
-          <Link href="/recruiter" aria-current={!creating ? "page" : undefined}><span aria-hidden="true">▤</span> Interviews</Link>
-          <Link href="/recruiter/new" aria-current={creating ? "page" : undefined}><span aria-hidden="true">＋</span> New role</Link>
+          <Link href="/recruiter" aria-current={!creating ? "page" : undefined}><Rows /> Interviews</Link>
+          <Link href="/recruiter/new" aria-current={creating ? "page" : undefined}><Plus /> New role</Link>
         </nav>
         <div className={styles.account}>
           <ThemeToggle />

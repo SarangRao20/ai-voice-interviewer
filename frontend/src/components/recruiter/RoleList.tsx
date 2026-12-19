@@ -1,3 +1,4 @@
+import { ArrowRight, External } from "@/components/workspace/Icons";
 import Link from "next/link";
 import type { RoleSummary } from "@/lib/types";
 import { CopyLink } from "./CopyLink";
@@ -9,7 +10,7 @@ export function RoleList({ roles }: { roles: RoleSummary[] }) {
     return <div className={styles.empty}>
       <strong>Create your first interview role</strong>
       <span>Choose the questions and what a strong answer should cover.</span>
-      <Link href="/recruiter/new">Set up a role →</Link>
+      <Link href="/recruiter/new">Set up a role <ArrowRight /></Link>
     </div>;
   }
 
@@ -26,7 +27,7 @@ export function RoleList({ roles }: { roles: RoleSummary[] }) {
           </div>
           <div className={styles.actions}>
             <CopyLink path={`/interview/${role.token}`} className={styles.copy} />
-            <Link href={`/interview/${role.token}`}>Candidate preview ↗</Link>
+            <Link href={`/interview/${role.token}`}>Candidate preview <External /></Link>
           </div>
           <InviteForm roleId={role.id} />
         </li>

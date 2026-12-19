@@ -56,7 +56,6 @@ export function InterviewRoom(props: Props) {
 
         <aside className={styles.side}>
           <section className={styles.questionCard} aria-label="Current question">
-            <p>Current question</p>
             <h1>{question || "The interviewer will introduce the interview."}</h1>
             <ul className={styles.tips}>
               <li>Take your time. A pause is fine.</li>
