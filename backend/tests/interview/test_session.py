@@ -61,10 +61,10 @@ def outbox():
     return Outbox()
 
 
-def make(script, outbox, *proposals, speaker=None):
+def make(script, outbox, *proposals, speaker=None, **options):
     proposer = Proposer(*proposals)
     speaker = speaker or Speaker()
-    return InterviewSession(script, proposer, speaker, outbox, turn_wait=lambda _: MERGE), proposer, speaker
+    return InterviewSession(script, proposer, speaker, outbox, turn_wait=lambda _: MERGE, **options), proposer, speaker
 
 
 async def test_start_asks_the_first_question_aloud(script, outbox):
@@ -212,14 +212,39 @@ async def test_interruption_discards_the_rest_of_the_spoken_reply(script, outbox
             await resume.wait()
             yield b"remaining"
 
-    session, _, _ = make(script, outbox, speaker=PausedSpeaker())
+    session, _, _ = make(script, outbox, speaker=PausedSpeaker(), barge_in_after=MERGE)
     opening = asyncio.create_task(session.start())
     await outbox.wait_for("reply_start")
     await session.on_speech_start()
+    await asyncio.sleep(MERGE * 3)  # still talking
     resume.set()
     await opening
     assert {"type": "interrupt", "reply_id": 1} in outbox.events
     assert outbox.audio_chunks == [(1, b"first")]
+
+
+@pytest.mark.parametrize(("heard", "stops"), [("", False), ("Hmm.", False), ("Sorry, can I stop you?", True)])
+async def test_only_words_stop_the_interviewer_mid_sentence(script, outbox, heard, stops):
+    resume = asyncio.Event()
+
+    class PausedSpeaker:
+        async def stream(self, text: str):
+            yield b"first"
+            await resume.wait()
+            yield b"remaining"
+
+    session, _, _ = make(script, outbox, NEXT, speaker=PausedSpeaker(), barge_in_after=10)
+    opening = asyncio.create_task(session.start())
+    await outbox.wait_for("reply_start")
+    await session.on_speech_start()
+    session.on_transcript(heard)
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    resume.set()
+    await opening
+    assert ("interrupt" in outbox.types()) is stops
+    assert ((1, b"remaining") in outbox.audio_chunks) is not stops
+    await session.close()
 
 
 async def test_resume_after_candidate_commit_during_agent_request(script, outbox):

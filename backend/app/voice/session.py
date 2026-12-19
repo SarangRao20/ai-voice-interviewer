@@ -15,6 +15,7 @@ Messages the outbox receives (JSON events, plus binary audio):
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import asdict
@@ -47,6 +48,17 @@ NUDGES = (
 def fixed_lines() -> list[str]:
     """Lines this module may speak, so their audio can be prepared before the call needs it."""
     return [*FILLERS, *(text for _, text in NUDGES)] + [engine.TAKE_YOUR_TIME]
+
+# A cough, a key press or an echo also starts the recogniser. Only speech that goes on this long, or that
+# turns out to hold words, stops the interviewer mid-sentence. The browser lowers its volume meanwhile.
+BARGE_IN_AFTER_SECONDS = 0.6
+# Sounds that show someone is listening. Said over the interviewer, they are not an answer.
+BACKCHANNELS = frozenset("hmm hm mm mmm uh um okay ok yeah yes right haan acha achha हाँ हां अच्छा ठीक".split())  # noqa: SIM905
+
+
+def is_backchannel(text: str) -> bool:
+    words = [word.strip(".,!?।…-").casefold() for word in re.split(r"\s+", text.strip())]
+    return all(word in BACKCHANNELS for word in words if word)
 
 
 class Outbox(Protocol):
@@ -87,6 +99,7 @@ class InterviewSession:
         save: Callable[[dict], Awaitable[None]] | None = None,
         elapsed: float = 0,
         script_audio: ScriptAudio | None = None,
+        barge_in_after: float = BARGE_IN_AFTER_SECONDS,
     ):
         self._script = script
         self._proposer = proposer
@@ -126,6 +139,9 @@ class InterviewSession:
         self._turn_task: asyncio.Task | None = None
         self._reply_id = 0
         self._interrupted_reply = 0
+        self._barge_in_after = barge_in_after
+        self._barge_timer: asyncio.TimerHandle | None = None
+        self._barge_task: asyncio.Task | None = None
         self._speech_lock = asyncio.Lock()
         self._ended = False
 
@@ -163,7 +179,27 @@ class InterviewSession:
             # Keep checking buffered words even if STT never returns this new segment.
             self._arm_merge_timer()
         self._discard_draft()
+        if not self._audible():
+            await self._interrupt()
+        elif not self._barge_timer:
+            self._barge_timer = asyncio.get_running_loop().call_later(self._barge_in_after, self._barge_in)
+
+    def _audible(self) -> bool:
+        """Whether the candidate is hearing, or about to hear, the interviewer."""
+        return self._speech_lock.locked() or self._clock() < self._speech_ends_at
+
+    def _cancel_barge_in(self) -> None:
+        if self._barge_timer:
+            self._barge_timer.cancel()
+            self._barge_timer = None
+
+    def _barge_in(self) -> None:
+        self._cancel_barge_in()
+        self._barge_task = asyncio.create_task(self._interrupt())
+
+    async def _interrupt(self) -> None:
         self._interrupted_reply = self._reply_id
+        self._speech_ends_at = min(self._speech_ends_at, self._clock())
         await self._outbox.event({"type": "interrupt", "reply_id": self._reply_id})
 
     def on_transcript(self, text: str, stt_ms: int | None = None) -> None:
@@ -172,7 +208,13 @@ class InterviewSession:
         self._cancel_nudge()
         if self._ended or self._closing:
             return
-        if not text.strip():
+        said_nothing = not text.strip() or (self._audible() and is_backchannel(text))
+        if self._barge_timer:
+            if said_nothing:
+                self._cancel_barge_in()
+            else:
+                self._barge_in()
+        if said_nothing:
             if self._segments:
                 self._arm_merge_timer()
             elif not self._untranscribed:
@@ -205,6 +247,7 @@ class InterviewSession:
     async def close(self) -> None:
         self._cancel_merge_timer()
         self._cancel_nudge()
+        self._cancel_barge_in()
         tasks = list(self._pending_proposals)
         if self._turn_task:
             tasks.append(self._turn_task)
@@ -422,6 +465,10 @@ class InterviewSession:
     ) -> float | None:
         """Returns when the first audio was sent, or None if none was (interrupted or speech failed)."""
         async with self._speech_lock:
+            spoken = f"{lead} {text}".strip()
+            if lead and not scripted:
+                # Both are synthesised now, so ask for them together: two requests leave a gap between.
+                text, lead = spoken, ""
             audio = (
                 self._script_audio.stream(text, self._speaker.stream)
                 if scripted and self._script_audio
@@ -430,7 +477,7 @@ class InterviewSession:
             if lead:
                 # One reply, so an interruption stops both and the line keeps its prepared audio.
                 audio = _chain(self._speaker.stream(lead), audio)
-            return await self._stream_reply(f"{lead} {text}".strip() if caption else "", audio)
+            return await self._stream_reply(spoken if caption else "", audio)
 
     async def _stream_reply(self, text: str, audio: AsyncIterator[bytes]) -> float | None:
         self._reply_id += 1
@@ -451,7 +498,7 @@ class InterviewSession:
             log.exception("speech synthesis failed")
         finally:
             await self._outbox.event({"type": "reply_end", "reply_id": reply_id})
-        if first_sent is not None:
+        if first_sent is not None and reply_id != self._interrupted_reply:
             seconds = sent_bytes / 2 / getattr(self._speaker, "sample_rate", 24000)
             self._speech_ends_at = max(self._speech_ends_at, first_sent + seconds)
         return first_sent

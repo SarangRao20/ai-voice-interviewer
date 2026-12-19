@@ -17,7 +17,7 @@ class Finding(BaseModel):
 
 
 class Observation(BaseModel):
-    intent: Literal["answer", "unclear_audio", "repeat", "clarify", "thinking", "skip", "stop"]
+    intent: Literal["answer", "brush_off", "unsure", "unclear_audio", "repeat", "clarify", "thinking", "skip", "stop"]
     mood: Literal["calm", "nervous"] = "calm"
     ack: str = Field(default="", description="At most 12 words reflecting what they said. No praise, no verdict.")
     rephrase: str = Field(default="", description="For clarify: the current question in simpler words.")
@@ -28,9 +28,22 @@ class Observation(BaseModel):
     )
 
 
+# Used when the model gives no follow-up of its own for a non-answer.
+PUSH_BACK = {
+    "brush_off": "Then walk me through it. What is one concrete thing you did, and why?",
+    "unsure": "That's okay. Which part of it do you know, even roughly?",
+}
+
+
 def interpret(observation: Observation, question: Question, turns: list[Turn]) -> Proposal:
     intent = observation.intent
     nervous = observation.mood == "nervous"
+    if intent in PUSH_BACK:
+        # Nothing to score, but worth one push. Zero coverage stops a second one.
+        probe = observation.probe.strip()
+        if not 0 < len(probe.split()) <= 25:
+            probe = PUSH_BACK[intent]
+        return Proposal(action=Action.PROBE, probe=probe, assessed=True, coverage=0, nervous=nervous)
     if intent != "answer":
         actions = {
             "repeat": Action.REPEAT,

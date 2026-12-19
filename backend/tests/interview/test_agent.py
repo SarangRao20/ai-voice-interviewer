@@ -1,13 +1,16 @@
 import asyncio
 from collections.abc import AsyncGenerator
 
+import pytest
 from google.adk.models.base_llm import BaseLlm
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import Field
 
+from app.interview import engine
 from app.interview.agent import FALLBACK, InterviewAgent
+from app.interview.assessment import Observation, interpret
 from app.interview.domain import Action, Progress, Turn
 
 
@@ -88,3 +91,14 @@ def test_explicit_repeat_does_not_depend_on_model_availability(script):
     )
     assert proposal.action is Action.REPEAT
     assert llm.requests == []
+
+
+@pytest.mark.parametrize("intent", ["brush_off", "unsure"])
+def test_a_non_answer_is_pushed_once_and_never_scored(script, intent):
+    observation = Observation(intent=intent, findings=[])
+    proposal = interpret(observation, script.questions[0], [Turn("candidate", "It was really easy.")])
+    assert proposal.action is Action.PROBE
+    assert proposal.probe and not proposal.findings
+    first = engine.next_move(script, Progress(), proposal, 0)
+    assert first.action is Action.PROBE
+    assert engine.next_move(script, first.progress, proposal, 0).action is Action.NEXT_QUESTION

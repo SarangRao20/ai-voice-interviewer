@@ -81,9 +81,12 @@ interviews consistent between candidates and hard to talk your way around.
   so answers arrive in pieces. [`turn_taking.py`](backend/app/voice/turn_taking.py) waits 0.8 s after
   a piece that sounds finished and 2 s after one that ends on *"and"*, *"so"*, *"um"*, *"aur"* or
   *"toh"*. It never ends a turn while the recogniser reports speech it has not transcribed yet.
-- **Interruptions and repeats.** Speaking over the interviewer lowers its voice within about 0.2 s
-  and cancels the rest of the reply. *"Can you
-  repeat the question?"* is handled by code, so it works even if the model is slow.
+- **Interruptions and repeats.** Speaking over the interviewer lowers its voice within about 0.2 s.
+  The rest of the reply is cancelled once that speech lasts 0.6 s or turns out to hold words, so a cough
+  or a *"hmm"* does not cut a question in half. *"Can you repeat the question?"* is handled by code, so
+  it works even if the model is slow.
+- **Non-answers are pushed once.** *"That was easy"* gets asked for proof, and *"I don't know"* gets an
+  easier question on the same topic. Neither is scored as a wrong answer.
 - **Refreshes and redeploys.** Every turn is saved in Postgres with the question, probe count and
   deadline. If the tab refreshes or the server restarts mid-interview, the candidate reconnects to
   the same question with the original time left, and no answer is recorded twice.

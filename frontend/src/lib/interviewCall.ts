@@ -14,6 +14,9 @@ export interface Caption {
   text: string;
 }
 
+// How much audio is held back before a reply starts playing.
+const BUFFER_SECONDS = 0.15;
+
 interface CallView {
   status(value: InterviewStatus): void;
   clock(seconds: number): void;
@@ -109,7 +112,8 @@ export function openInterviewCall(
       playing.delete(source);
       syncPlayback();
     };
-    const start = Math.max(context.currentTime, nextStart);
+    // Start a reply slightly late, so an uneven network does not leave gaps inside a sentence.
+    const start = nextStart > context.currentTime ? nextStart : context.currentTime + BUFFER_SECONDS;
     source.start(start);
     nextStart = start + buffer.duration;
   }
