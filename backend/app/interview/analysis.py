@@ -15,6 +15,7 @@ from google.genai import types
 from pydantic import BaseModel
 
 from app.config import settings
+from app.interview import evon
 from app.interview.assessment import substantial
 
 log = logging.getLogger(__name__)
@@ -138,12 +139,21 @@ def _points(question: dict) -> list[str]:
     return [p.strip() for p in question["expectation"].splitlines() if p.strip()]
 
 
+EVON_SHAPE = """
+Reply with one JSON object and nothing else:
+{"summary":"","answers":[{"turn":"t2","intent":""}],
+"findings":[{"question":"","point":1,"quote":"","result":"supported|partial|incorrect","reason":""}]}"""
+
+
 async def _read(transcript: str) -> tuple[Reading, str]:
     """The strongest listed model that answers: newer ones are often busy or out of quota."""
     models = [name.strip() for name in settings.analysis_models.split(",") if name.strip()]
     async with genai.Client().aio as client:
         for number, model in enumerate(models, 1):
             try:
+                if model == evon.MODEL:
+                    text = await evon.ask(INSTRUCTION + EVON_SHAPE, transcript, TIMEOUT_SECONDS, max_tokens=4000)
+                    return Reading.model_validate_json(text), model
                 async with asyncio.timeout(TIMEOUT_SECONDS):
                     reply = await client.models.generate_content(
                         model=model,

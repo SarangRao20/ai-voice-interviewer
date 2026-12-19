@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from uuid import uuid4
 
 import httpx
@@ -15,6 +15,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 from pydantic import ValidationError
 
+from app.interview import evon
 from app.interview.assessment import Observation, interpret
 from app.interview.domain import Action, Progress, Proposal, Script, Turn
 from app.interview.prompt import INSTRUCTION, render_context
@@ -28,6 +29,7 @@ FALLBACK = Proposal(action=Action.NEXT_QUESTION, assessed=True)
 # would open a new TLS connection to the model. Keeping it for 5 minutes removed that cost (docs/providers.md).
 KEEPALIVE_SECONDS = 300
 WARM_TIMEOUT_SECONDS = 5
+BACKUP_TIMEOUT_SECONDS = 4
 
 
 def gemini(model: str) -> Gemini:
@@ -42,8 +44,15 @@ class InterviewAgent:
     """Stateless per turn: the full context is rendered from our own records on every call, so a
     restarted server continues an interview without any in-memory agent history."""
 
-    def __init__(self, model: str | BaseLlm, timeout_seconds: float):
+    def __init__(
+        self,
+        model: str | BaseLlm,
+        timeout_seconds: float,
+        backup: Callable[..., Awaitable[str]] | None = None,
+    ):
         self._timeout = timeout_seconds
+        # Gnani's model (app/interview/evon.py): greets the introduction and covers a failed main model.
+        self._backup = backup
         self._model = gemini(model) if isinstance(model, str) else model
         self._sessions = InMemorySessionService()
         agent = LlmAgent(
@@ -87,21 +96,36 @@ class InterviewAgent:
             }:
                 return Proposal(action=Action.REPEAT)
         context = render_context(script, progress, transcript, remaining_seconds)
+
+        def read(observation: Observation) -> Proposal:
+            question = script.questions[progress.question_index]
+            return interpret(observation, question, list(transcript), progress.introducing)
+
+        # The introduction is not assessed, so it goes to Evon first; assessed answers go to it second.
+        if progress.introducing and (proposal := await self._ask_backup(context, read)):
+            return proposal
         try:
             async with asyncio.timeout(self._timeout):
                 text = await self._run(context)
-            return interpret(
-                Observation.model_validate_json(text),
-                script.questions[progress.question_index],
-                list(transcript),
-                progress.introducing,
-            )
+            return read(Observation.model_validate_json(text))
         except (TimeoutError, ValidationError) as error:
             log.warning("agent fallback: %s", type(error).__name__)
         except Exception:
-            # A provider outage must not stall a live interview: moving on is always a safe move.
             log.exception("agent fallback: model call failed")
+        if not progress.introducing and (proposal := await self._ask_backup(context, read)):
+            return proposal
+        # A provider outage must not stall a live interview: moving on is always a safe move.
         return FALLBACK
+
+    async def _ask_backup(self, context: str, read: Callable[[Observation], Proposal]) -> Proposal | None:
+        if not self._backup:
+            return None
+        try:
+            text = await self._backup(INSTRUCTION + evon.LIVE_SHAPE, context, BACKUP_TIMEOUT_SECONDS)
+            return read(evon.observation(text))
+        except Exception:
+            log.warning("evon unavailable", exc_info=True)
+            return None
 
     async def _run(self, context: str) -> str:
         session_id = uuid4().hex

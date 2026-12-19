@@ -73,3 +73,12 @@ The second run refreshed the candidate tab, re-enabled the microphone and interr
   kept every answer whole. First reply audio after speech end: 1.51 to 2.46 s in one call, 1.95 to
   3.95 s in the other, where the model took about 1.1 s of decision time instead of about 0.3 s. The
   model call is now the largest and least predictable stage.
+
+## Gnani Evon (LLM)
+
+- `evon-v3.5` at `api.vachana.ai/v1/chat/completions`, same key as speech.
+- With thinking off it replied in 0.8 to 1.8 s. With `reasoning_effort: low` it took 15 to 16 s and the
+  content came back empty.
+- With only a JSON schema the reply was once padded with blank lines until it was unusable. Writing the
+  shape into the prompt worked; it still sometimes adds an empty finding, which we drop.
+- Free and pay-as-you-go limits from the docs: 1 request a second, 1 at a time, 100,000 tokens a day.

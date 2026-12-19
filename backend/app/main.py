@@ -6,6 +6,7 @@ from redis.asyncio import Redis
 from app.auth.router import router as auth_router
 from app.config import settings
 from app.db.pool import connect
+from app.interview import evon
 from app.interview.agent import InterviewAgent
 from app.interview.review import router as review_router
 from app.interview.router import router as interview_router
@@ -18,7 +19,7 @@ from app.voice.providers import gnani_providers
 async def lifespan(app: FastAPI):
     app.state.pool = await connect(settings.database_url)
     app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
-    app.state.agent = InterviewAgent(settings.agent_model, settings.agent_timeout_seconds)
+    app.state.agent = InterviewAgent(settings.agent_model, settings.agent_timeout_seconds, backup=evon.ask if settings.gnani_api_key else None)
     app.state.providers = gnani_providers(settings)
     app.state.live_calls = 0
     yield

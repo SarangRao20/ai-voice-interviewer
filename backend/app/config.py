@@ -30,7 +30,7 @@ class Settings(BaseSettings):
 
     gnani_api_key: str = ""
     # Writes the recruiter's analysis after a call, tried in order.
-    analysis_models: str = "gemini-4-helium,gemini-3.6-flash,gemini-3.5-flash"
+    analysis_models: str = "gemini-4-helium,gemini-3.6-flash,gemini-3.5-flash,evon-v3.5"
     stt_model: str = "prisma-v3.0"
     # One locale only, despite the docs; indic-auto handles Hindi-English mixing (docs/providers.md).
     stt_languages: str = "indic-auto"

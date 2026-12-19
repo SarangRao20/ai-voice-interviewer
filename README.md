@@ -89,6 +89,8 @@ interviews consistent between candidates and hard to talk your way around.
 - **Technical words.** The recogniser is given the role's and resume's names plus common technical
   terms as `keyterms`. On one recording it heard *"a cash was never evicted"* without them and
   *"cache"* with them. Turns that are only *"umm"* are ignored.
+- **Two models.** Gemini interprets the answers. Gnani's Evon replies to the introduction, takes over a
+  turn when Gemini fails or is out of quota, and is the last choice for the analysis after the call.
 - **Interruptions and repeats.** Speaking over the interviewer lowers its voice within about 0.2 s.
   The rest of the reply is cancelled once that speech lasts 0.6 s or turns out to hold words, so a cough
   or a *"hmm"* does not cut a question in half. *"Can you repeat the question?"* is handled by code, so
