@@ -15,6 +15,7 @@ export function Transcript({ turns, selected }: { turns: Turn[]; selected: Evide
               {turn.latency && <ReplyTime latency={turn.latency} />}
             </span>
             {selected?.turnId === turn.id ? <Highlighted text={turn.text} quote={selected.quote} /> : turn.text}
+            {turn.intent && <small className={styles.intent}>{turn.intent}</small>}
           </p>
         </div>
       ))}

@@ -29,3 +29,13 @@ def recruiter(client):
     """A client signed in as a fresh recruiter."""
     register(client, new_email())
     return client
+
+
+@pytest.fixture(autouse=True)
+def _no_analysis_model(monkeypatch):
+    """Tests never call a real model; without one the review shows the findings from the call."""
+
+    async def unavailable(_transcript):
+        raise ConnectionError("no model in tests")
+
+    monkeypatch.setattr("app.interview.analysis._read", unavailable)

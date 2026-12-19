@@ -7,7 +7,6 @@ import type { Evidence, Review } from "@/lib/types";
 import { formatClock } from "@/lib/time";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { DecisionBar } from "./DecisionBar";
-import { Responsiveness } from "./Responsiveness";
 import { RubricList } from "./RubricList";
 import { Transcript } from "./Transcript";
 import { ThemeToggle } from "@/components/workspace/ThemeToggle";
@@ -30,13 +29,6 @@ export function EvidenceDesk({ review }: { review: Review }) {
             <p>
               {review.role}, {formatClock(review.durationSeconds)} interview.{review.email && ` ${review.email}`}
             </p>
-            {review.score && (
-              <p title="Share of the role's expected points shown in answers. Points that needed a follow-up count for three quarters. The range is an 80% credible interval.">
-                <strong>Score {review.score.value} of 100.</strong> Likely between {review.score.low} and{" "}
-                {review.score.high}, from {review.score.points} points assessed.
-              </p>
-            )}
-            {review.responsiveness && <Responsiveness summary={review.responsiveness} />}
           </div>
           <div className={styles.tools}><ThemeToggle /><SignOutButton /></div>
       </header>

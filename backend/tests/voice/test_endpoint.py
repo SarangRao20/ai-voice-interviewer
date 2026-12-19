@@ -22,6 +22,9 @@ class FakeRecognizer:
         self.frames: list[bytes] = []
         self._events: asyncio.Queue[dict] = asyncio.Queue()
 
+    def expect(self, terms):
+        self.terms = terms
+
     async def __aenter__(self):
         return self
 

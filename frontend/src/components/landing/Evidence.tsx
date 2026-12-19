@@ -27,7 +27,7 @@ export function Evidence() {
   return (
     <section className={styles.evidence} ref={section} aria-labelledby="evidence">
       <header>
-        <h2 id="evidence">No score without a sentence behind it</h2>
+        <h2 id="evidence">No rating without a sentence behind it</h2>
         <p>A sample review. Each rating is tied to words the candidate actually said.</p>
       </header>
       <ol>

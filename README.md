@@ -86,6 +86,9 @@ interviews consistent between candidates and hard to talk your way around.
   so answers arrive in pieces. [`turn_taking.py`](backend/app/voice/turn_taking.py) waits 0.8 s after
   a piece that sounds finished and 2 s after one that ends on *"and"*, *"so"*, *"um"*, *"aur"* or
   *"toh"*. It never ends a turn while the recogniser reports speech it has not transcribed yet.
+- **Technical words.** The recogniser is given the role's and resume's names plus common technical
+  terms as `keyterms`. On one recording it heard *"a cash was never evicted"* without them and
+  *"cache"* with them. Turns that are only *"umm"* are ignored.
 - **Interruptions and repeats.** Speaking over the interviewer lowers its voice within about 0.2 s.
   The rest of the reply is cancelled once that speech lasts 0.6 s or turns out to hold words, so a cough
   or a *"hmm"* does not cut a question in half. *"Can you repeat the question?"* is handled by code, so
@@ -116,40 +119,11 @@ interviews consistent between candidates and hard to talk your way around.
 
 ---
 
-**Score.** Each expected point of the role's criteria is one observation: supported 1, partial 0.5,
-incorrect or not shown 0, and three quarters of that if it took a follow-up. The score is the mean of a
-Beta(1 + credit, 1 + missed) posterior, shown with its 80% credible interval, so two candidates whose
-ranges overlap widely should not be ranked on the number alone. Questions never reached are left out, as
-are the extra resume questions, which differ by candidate. The model still judges each point; the score
-has not been calibrated against human raters.
-
-## Latency
-
-Each interviewer reply records where its time went, and the review page shows the median, the
-slowest reply and the breakdown by stage. In a real call with Gnani speech services and Gemini:
-
-| Stage | Typical | What it is |
-| --- | ---: | --- |
-| Silence | 250 ms | Pause that closes a speech segment |
-| Transcription | 350–450 ms | Gnani's own processing time, from its `latency` field |
-| Turn wait | 800 ms | Making sure the answer is finished (2 s after an unfinished clause) |
-| Deciding | 200–400 ms | Model time left over: the model starts as soon as the transcript arrives, during the wait |
-| Starting speech | ~0 ms | Fixed lines are synthesised before the call starts |
-| **Total** | **~1.9 s** | Median, server side, from the candidate's last word to the first reply audio |
-
-What made the difference:
-
-- **Speculative interpretation.** The model starts reading the answer when the transcript arrives,
-  not after the turn wait. Most of its time overlaps the wait.
-- **Prepared audio.** Every next-question line and the closing are synthesised on a second Gnani
-  connection while the call connects, so moving on starts speaking at once.
-- **Warm connections.** Gnani sockets open in parallel before the call begins. The model's HTTP
-  connection is kept for 5 minutes instead of httpx's default 5 s, which is shorter than an answer.
-
-These figures exclude network time to the browser. The model is the least predictable stage: it
-occasionally takes over a second, and past 4 s the interviewer moves on rather than leave the
-candidate waiting. Measurements and provider quirks are written up in
-[`docs/providers.md`](docs/providers.md).
+**Analysis after the call.** A stronger model reads the whole transcript and writes a short summary,
+what each answer was doing, and which expected points it showed
+([`analysis.py`](backend/app/interview/analysis.py)). The same quote checks apply. If no model answers,
+the review shows the findings gathered during the call. There is no number score: nothing has been
+calibrated against human raters, so the recruiter gets the evidence and decides.
 
 ---
 

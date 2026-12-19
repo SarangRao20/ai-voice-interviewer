@@ -14,9 +14,10 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from app.interview import engine, followup, repository
+from app.interview import analysis, engine, followup, repository
 from app.interview.domain import Script
 from app.interview.script import build_script
+from app.voice.keyterms import keyterms
 from app.voice.providers import Providers
 from app.voice.session import InterviewSession, fixed_lines
 from app.voice.stt import FRAME_BYTES
@@ -59,6 +60,7 @@ async def interview_socket(socket: WebSocket, interview_id: UUID) -> None:
     synthesizer = state.providers.synthesizer()
     recognizer = state.providers.recognizer()
     script = build_script(interview)
+    recognizer.expect(keyterms(script))
     remaining = max(0, script.duration_seconds - interview["elapsed"])
     deadline = asyncio.get_running_loop().time() + remaining
 
@@ -66,6 +68,7 @@ async def interview_socket(socket: WebSocket, interview_id: UUID) -> None:
         if not await repository.mark_ended(state.pool, interview_id, connection_id):
             raise ConnectionError("Interview continued on another connection")
         await followup.thank_candidate(state.pool, interview_id)
+        analysis.start(state.pool, interview_id)
 
     async def save(checkpoint):
         try:

@@ -47,6 +47,8 @@ export interface Turn {
   /** Seconds from the start of the interview. */
   at: number;
   text: string;
+  /** Candidate turns only: what the answer was doing, from the analysis. */
+  intent?: string;
   /** Interviewer replies only, when the reply was heard. */
   latency?: Latency;
 }
@@ -81,15 +83,9 @@ export interface HiringDecision {
   note: string;
 }
 
-export interface Score {
-  value: number;
-  low: number;
-  high: number;
-  points: number;
-}
-
 export interface Review {
-  score?: Score | null;
+  /** Written after the call; absent if the analysis could not be produced. */
+  summary?: string | null;
   id?: string;
   decision?: HiringDecision | null;
   role: string;

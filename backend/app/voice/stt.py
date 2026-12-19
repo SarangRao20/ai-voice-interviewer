@@ -29,6 +29,10 @@ class GnaniStt:
         }
         self._socket: ClientConnection | None = None
 
+    def expect(self, terms: list[str]) -> None:
+        """Set before connecting."""
+        self._headers["keyterms"] = json.dumps(terms)
+
     async def __aenter__(self) -> Self:
         self._socket = await open_socket(URL, self._headers)
         try:

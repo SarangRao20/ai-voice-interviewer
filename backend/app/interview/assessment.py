@@ -88,7 +88,7 @@ def interpret(
         turn = _said_in(item.quote, item.turn, turns)
         if (
             turn
-            and _substantial(item.quote)
+            and substantial(item.quote)
             and item.reason.strip()
             # One quote cannot show two different points.
             and (item.quote.strip() not in used or item.point in findings)
@@ -137,7 +137,7 @@ def _english(text: str) -> bool:
     return latin and not ROMANISED_HINDI.search(text)
 
 
-def _substantial(quote: str) -> bool:
+def substantial(quote: str) -> bool:
     quote = quote.strip()
     return len(quote) >= MIN_QUOTE_CHARS and len(quote.split()) >= MIN_QUOTE_WORDS
 

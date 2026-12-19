@@ -25,14 +25,8 @@
   gap: 1rem;
 }
 
-.desk header p,
-.expectation {
+.desk header p {
   color: var(--muted);
-}
-
-/* Recruiters write one observable point per line. */
-.expectation {
-  white-space: pre-line;
 }
 
 .rubric,
@@ -214,3 +208,7 @@
 .desk .quote:hover, .desk .quote[aria-pressed="true"] { border-color: var(--accent); background: var(--subtle); }
 
 .tools { display: flex; align-items: center; gap: .5rem; }
+
+.intent { display: block; margin-top: .25rem; font: .85rem/1.4 var(--font-ui); color: var(--accent); }
+.rubric details { padding: 1.25rem 2rem; color: var(--muted); font-size: .88rem; }
+.rubric summary { cursor: pointer; }

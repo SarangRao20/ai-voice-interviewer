@@ -56,9 +56,17 @@ BARGE_IN_AFTER_SECONDS = 0.6
 BACKCHANNELS = frozenset("hmm hm mm mmm uh um okay ok yeah yes right haan acha achha हाँ हां अच्छा ठीक".split())  # noqa: SIM905
 
 
-def is_backchannel(text: str) -> bool:
+# Sounds made while thinking. On their own they are never an answer, whoever is speaking.
+HESITATIONS = frozenset("hmm hm mm mmm uh uhh um umm हम्म".split())  # noqa: SIM905
+
+
+def _only(text: str, sounds: frozenset[str]) -> bool:
     words = [word.strip(".,!?।…-").casefold() for word in re.split(r"\s+", text.strip())]
-    return all(word in BACKCHANNELS for word in words if word)
+    return all(word in sounds for word in words if word)
+
+
+def is_backchannel(text: str) -> bool:
+    return _only(text, BACKCHANNELS)
 
 
 class Outbox(Protocol):
@@ -208,7 +216,7 @@ class InterviewSession:
         self._cancel_nudge()
         if self._ended or self._closing:
             return
-        said_nothing = not text.strip() or (self._audible() and is_backchannel(text))
+        said_nothing = _only(text, HESITATIONS) or (self._audible() and is_backchannel(text))
         if self._barge_timer:
             if said_nothing:
                 self._cancel_barge_in()
