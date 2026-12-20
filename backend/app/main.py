@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI):
         await app.state.pool.close()
 
 
-app = FastAPI(title="AI Voice Interviewer", lifespan=lifespan)
+app = FastAPI(title="Roundzero", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(roles_router)
 app.include_router(interview_router)

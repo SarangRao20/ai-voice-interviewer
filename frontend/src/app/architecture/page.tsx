@@ -4,7 +4,7 @@ import { ThemeToggle } from "@/components/workspace/ThemeToggle";
 import { AgentTree, ReplyWaterfall, Stages, SystemMap } from "./diagrams";
 import s from "./architecture.module.css";
 
-export const metadata = { title: "Architecture · AI Voice Interviewer" };
+export const metadata = { title: "Architecture · Roundzero" };
 
 const LIMITS = [
   ["Follow-ups", "Up to 2 per question, usually 1.", "Leaves time for every role question."],

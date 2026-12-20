@@ -6,7 +6,7 @@ const ui = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-ui" });
 const spoken = Source_Serif_4({ subsets: ["latin"], style: ["normal", "italic"], variable: "--font-spoken" });
 
 export const metadata: Metadata = {
-  title: "AI Voice Interviewer",
+  title: "Roundzero",
   description: "Structured first-round voice interviews with evidence-backed reviews.",
 };
 

@@ -39,7 +39,7 @@ def invite_message(to: str, name: str, role: str, minutes: int, link: str) -> Em
         f"Your voice interview for {role}",
         f"Hi {name},\n\n"
         f"You are invited to a first-round voice interview for the {role} role. It takes up to "
-        f"{minutes} minutes and is run by an AI interviewer. A person on the hiring team makes the decision.\n\n"
+        f"{minutes} minutes and is run by Roundzero, an AI interviewer. A person on the hiring team makes the decision.\n\n"
         f"Open this link in a browser with a microphone:\n{link}\n\n"
         f"The link works for one interview and expires in {settings.invite_days} days.\n",
     )

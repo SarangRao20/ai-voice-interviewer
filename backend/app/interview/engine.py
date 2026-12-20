@@ -102,7 +102,7 @@ def opening(script: Script) -> Decision:
     first = script.questions[0].text
     name = script.candidate.split()[0] if script.candidate.split() else ""
     hello = (
-        f"Hi{' ' + name if name else ''}, I'm your AI interviewer for the {script.role} role. "
+        f"Hi{' ' + name if name else ''}, I'm Roundzero, your AI interviewer for the {script.role} role. "
         f"We have up to {minutes} minutes. If a question isn't clear, just ask and I'll repeat or explain it."
     )
     if script.warm_up:

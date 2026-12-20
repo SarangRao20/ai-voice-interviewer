@@ -70,7 +70,7 @@ export function InterviewRoom(props: Props) {
 
         <div className={styles.tiles}>
           <CallTile
-            name="AI interviewer"
+            name="Roundzero (AI)"
             status={STATE_LABELS[status]}
             figure={<AiBlob status={status} voiceLevel={props.voiceLevel} />}
             level={() => (status === "speaking" ? props.voiceLevel() : 0)}
