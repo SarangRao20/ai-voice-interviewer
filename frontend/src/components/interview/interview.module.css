@@ -17,7 +17,7 @@
 }
 
 .lobby h1 {
-  font: 700 clamp(2rem, 4vw, 3.25rem) / 1.08 var(--font-ui);
+  font: 700 clamp(2rem, 3.6vw, 4.25rem) / 1.06 var(--font-ui);
   letter-spacing: -0.03em;
   text-wrap: balance;
 }
@@ -27,10 +27,11 @@
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
   align-items: start;
   align-content: start;
-  gap: 3rem clamp(2rem, 7vw, 7rem);
-  width: min(100%, 72rem);
+  align-self: center;
+  gap: 3rem clamp(2rem, 7vw, 9rem);
+  width: min(100%, 92rem);
   margin: 0 auto;
-  padding-top: clamp(2rem, 8vh, 5rem);
+  padding-block: clamp(2rem, 6vh, 4rem);
 }
 
 .terms ul {
@@ -41,15 +42,17 @@
 .terms li {
   padding: 1rem 0;
   border-top: 1px solid var(--rule);
-  font-size: 1.05rem;
+  font-size: clamp(1.05rem, 1vw, 1.2rem);
 }
 
 .fields {
   display: grid;
   gap: 1.25rem;
   padding: clamp(1.25rem, 3vw, 2rem);
-  border-radius: var(--radius-surface);
-  background: var(--subtle);
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .narrow {

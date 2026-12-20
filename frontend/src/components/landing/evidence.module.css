@@ -1,14 +1,14 @@
-.evidence { max-width: 56rem; margin: auto; padding-top: clamp(3rem, 8vw, 6rem); }
-.evidence header { margin-bottom: 2.5rem; text-align: center; }
+.evidence { padding-top: clamp(3rem, 7vw, 5.5rem); border-top: 1px solid var(--rule); }
+.evidence header { margin-bottom: 2.5rem; }
 .evidence h2 { font-size: clamp(1.6rem, 3.2vw, 2.4rem); line-height: 1.15; letter-spacing: -0.03em; }
 .evidence header p { margin-top: 0.6rem; color: var(--muted); }
-.evidence ol { list-style: none; border: 1px solid var(--rule); border-radius: var(--radius-surface); background: var(--surface); }
-.evidence li { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1rem 2.5rem; padding: clamp(1.5rem, 3.5vw, 2.25rem); }
+.evidence ol { list-style: none; border: 1px solid var(--rule); border-radius: var(--radius-surface); background: var(--surface); box-shadow: var(--shadow); }
+.evidence li { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1rem 3rem; padding: clamp(1.5rem, 3.5vw, 2.25rem); }
 .evidence li + li { border-top: 1px solid var(--rule); }
 
 .verdict { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
 .verdict h3 { font-size: 0.95rem; line-height: 1.4; }
-.verdict span { padding: 0.1rem 0.6rem; border-radius: 999px; background: var(--good); color: var(--good-ink); font-size: 0.78rem; font-weight: 700; }
+.verdict span { padding: 0.1rem 0.5rem; border-radius: 5px; background: var(--good); color: var(--good-ink); font-size: 0.78rem; font-weight: 700; }
 .verdict span[data-rating="partial"] { background: var(--partial); color: var(--partial-ink); }
 
 .asked { margin-bottom: 0.5rem; color: var(--muted); font-size: 0.9rem; }

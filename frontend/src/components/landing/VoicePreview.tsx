@@ -26,7 +26,7 @@ export function VoicePreview({ children, action }: { children: ReactNode; action
     const media = gsap.matchMedia(preview);
     media.add("(prefers-reduced-motion: no-preference)", () => {
       gsap.timeline({ defaults: { ease: "power3.out" } })
-        .from("[data-avatar]", { scale: 0.8, opacity: 0, duration: 0.9 })
+        .from("[data-avatar]", { y: 18, opacity: 0, duration: 0.9 })
         .from("[data-rise]", { y: 14, opacity: 0, stagger: 0.09, duration: 0.6 }, 0.15);
 
       // Each word of the caption firms up as it is said. At rest the caption is fully readable.
@@ -82,29 +82,39 @@ export function VoicePreview({ children, action }: { children: ReactNode; action
 
   return (
     <header ref={preview} className={styles.hero}>
-      <div className={styles.avatar} data-avatar>
-        <AiBlob status={playing ? "speaking" : "listening"} voiceLevel={voiceLevel} />
+      <div className={styles.copy}>
+        <div data-rise>{children}</div>
+        <div className={styles.actions} data-rise>
+          {action}
+          <button className={styles.listen} onClick={toggle} aria-pressed={playing}>
+            <span className={styles.icon} data-playing={playing} aria-hidden="true" />
+            {playing ? "Pause" : "Hear it ask"}
+            <span className={styles.wave} data-wave aria-hidden="true">
+              {waveform.filter((_, index) => index % 3 === 0).map((height, index) => (
+                <i key={index} style={{ height: height * 0.8 }} />
+              ))}
+            </span>
+          </button>
+        </div>
       </div>
-      <div className={styles.copy} data-rise>{children}</div>
-      <div className={styles.actions} data-rise>
-        {action}
-        <button className={styles.listen} onClick={toggle} aria-pressed={playing}>
-          <span className={styles.icon} data-playing={playing} aria-hidden="true" />
-          {playing ? "Pause" : "Hear it ask"}
-          <span className={styles.wave} data-wave aria-hidden="true">
-            {waveform.filter((_, index) => index % 3 === 0).map((height, index) => (
-              <i key={index} style={{ height: height * 0.8 }} />
-            ))}
-          </span>
-        </button>
-      </div>
-      <blockquote className={styles.caption} data-rise>
-        {SENTENCES.map(({ text }, index) => (
-          <span key={index} data-sentence={index}>
-            {text.split(" ").map((word, at) => <span key={at}>{word} </span>)}
-          </span>
-        ))}
-      </blockquote>
+      {/* The call screen as a candidate sees it, with the interviewer asking a follow-up. */}
+      <figure className={styles.call} data-avatar>
+        <figcaption className={styles.callBar}>
+          <span>Backend Engineer interview</span>
+          <span className={styles.callState} data-speaking={playing}>{playing ? "Speaking" : "Listening"}</span>
+        </figcaption>
+        <div className={styles.avatar}>
+          <AiBlob status={playing ? "speaking" : "listening"} voiceLevel={voiceLevel} />
+        </div>
+        <blockquote className={styles.caption}>
+          {SENTENCES.map(({ text }, index) => (
+            <span key={index} data-sentence={index}>
+              {text.split(" ").map((word, at) => <span key={at}>{word} </span>)}
+            </span>
+          ))}
+        </blockquote>
+        <p className={styles.callMeta}>Follow-up on the candidate’s resume · 6:40 left</p>
+      </figure>
       {failed && <p role="alert">Couldn’t play the sample. Please try again.</p>}
       <audio
         ref={audio}

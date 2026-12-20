@@ -26,9 +26,9 @@ export function Evidence() {
   }, []);
 
   return (
-    <section className={styles.evidence} ref={section} aria-labelledby="evidence">
+    <section id="evidence" className={styles.evidence} ref={section} aria-labelledby="evidence-title">
       <header>
-        <h2 id="evidence">Every rating shows its source</h2>
+        <h2 id="evidence-title">Every rating shows its source</h2>
         <p>A sample review for a backend role.</p>
       </header>
       <ol>

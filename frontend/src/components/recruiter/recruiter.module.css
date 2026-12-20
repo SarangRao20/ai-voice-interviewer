@@ -8,13 +8,14 @@
 .account > div { min-width: 0; }
 .account strong { display: block; overflow-wrap: anywhere; font-size: .93rem; }
 .avatar { flex: none; display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--subtle); color: var(--ink); font-weight: 650; }
-.signOut { border: 0; padding: 0; color: var(--muted); background: transparent; font-size: .85rem; }
-.signOut:hover { text-decoration: underline; }
-.page { width: min(100%,76rem); padding: clamp(2rem,4vw,3.5rem); margin: 0 auto; }
+.signOut { min-height: 0; border: 0; padding: 0; color: var(--muted); background: transparent; font-size: .85rem; font-weight: 400; }
+.signOut:not(:disabled):hover { background: transparent; color: var(--ink); text-decoration: underline; }
+/* The workspace uses the whole window next to the sidebar; role cards add columns as it widens. */
+.page { width: 100%; padding: clamp(2rem,3vw,3.5rem) clamp(2rem,4vw,4.5rem); }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--rule); }
 .heading h1 { font-size: 2rem; font-weight: 650; line-height: 1.15; letter-spacing: -.025em; }
-.primary { display: inline-flex; align-items: center; justify-content: center; border: 0; padding: .75rem 1.05rem; color: var(--on-accent); background: var(--accent); font-weight: 600; text-decoration: none; border-radius: var(--radius); white-space: nowrap; gap: .45rem; transition: filter .18s; }
-.primary:hover { filter: brightness(1.12); }
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.75rem; padding: 0 1.2rem; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: .95rem; text-decoration: none; white-space: nowrap; transition: filter .15s; }
+.primary:not(:disabled):hover { border-color: var(--accent); background: var(--accent); filter: brightness(1.12); }
 .section { margin-top: 2.25rem; }
 .section h2, .form h2 { display: flex; align-items: center; gap: .7rem; font: 600 1.15rem/1.3 var(--font-ui); letter-spacing: -.01em; margin-bottom: 1rem; }
 .section h2 small { padding: .1rem .5rem; background: var(--subtle); border-radius: 1rem; font: 600 .78rem/1.5 var(--font-ui); color: var(--muted); }
@@ -26,9 +27,8 @@
 .meta, .note, .quiet, .empty span, .reviews a div span { color: var(--muted); }
 .meta { font-size: .9rem; margin-top: .35rem; }
 .actions { display: flex; gap: .6rem 1rem; flex-wrap: wrap; align-items: center; }
-.actions a, .actions button, .empty a { font-size: .88rem; font-weight: 600; color: var(--ink); }
+.actions a, .empty a { font-size: .9rem; font-weight: 600; color: var(--ink); }
 .actions a, .empty a { display: inline-flex; align-items: center; gap: .3rem; }
-.actions button { background: var(--subtle); border: 1px solid var(--rule); }
 .actions a, .empty a { text-underline-offset: .25em; }
 .empty { padding: 2rem; background: var(--subtle); display: grid; justify-items: start; gap: .4rem; }
 .empty strong { font-size: 1.15rem; font-weight: 650; }
@@ -40,15 +40,25 @@
 .reviews a div { display: grid; overflow-wrap: anywhere; }
 .reviews a b { margin-left: auto; color: var(--ink); }
 .reviews a div span { font-size: .88rem; }
-.form { display: grid; gap: 1.1rem; max-width: 48rem; padding-top: 2rem; }
+.form { display: grid; gap: 1.1rem; padding-top: 2rem; }
 .form h2 { margin-bottom: -.6rem; }
 .form label { display: grid; gap: .35rem; font-size: .92rem; font-weight: 550; }
-.form input, .form select, .form textarea { border: 1px solid var(--rule); background: var(--surface); font: 400 1rem/1.5 var(--font-ui); width: 100%; }
-.form textarea { padding: .6rem .9rem; border-radius: 6px; resize: vertical; }
+.form input, .form select, .form textarea { border: 1px solid var(--rule); background-color: var(--surface); font: 400 1rem/1.5 var(--font-ui); width: 100%; }
+.form textarea { resize: vertical; }
 .form fieldset { border-radius: var(--radius-surface); min-width: 0; display: grid; gap: .85rem; padding: 1.3rem; border: 1px solid var(--rule); background: var(--surface); }
 .form legend { font-size: .85rem; color: var(--ink); font-weight: 650; padding: .15rem .6rem; border-radius: 5px; background: var(--subtle); }
-.row { display: grid; grid-template-columns: 1fr 9rem; gap: 1rem; }
-.form button { justify-self: start; }
+.row { display: grid; grid-template-columns: 1fr 11rem; gap: 1rem; }
+.form > button { justify-self: start; }
+/* A question reads left to right: what is asked, then what a strong answer covers. */
+.form fieldset { grid-template-columns: 1fr 1fr; column-gap: 1.25rem; }
+.form fieldset > label:nth-of-type(3) { grid-column: 2; grid-row: 1 / span 2; grid-template-rows: auto 1fr; }
+.form fieldset > label:nth-of-type(3) textarea { height: 100%; }
+.form fieldset > button { grid-column: 1 / -1; justify-self: end; }
+.formEnd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; }
+@media (max-width: 900px) {
+  .form fieldset { grid-template-columns: 1fr; }
+  .form fieldset > label:nth-of-type(3) { grid-column: auto; grid-row: auto; }
+}
 .error { color: var(--danger); }
 .error:empty { display: none; }
 .checking { padding: 3rem; color: var(--muted); }
@@ -67,6 +77,5 @@
 .invite summary { cursor: pointer; font-size: .88rem; font-weight: 600; }
 .invite form { display: grid; grid-template-columns: repeat(auto-fit,minmax(9rem,1fr)); gap: .5rem; margin-top: .8rem; }
 .invite input { width: 100%; font-size: .9rem; }
-.invite button { font-size: .88rem; font-weight: 600; }
 .invite div { display: grid; justify-items: start; gap: .5rem; margin-top: .7rem; }
 .invite p { font-size: .88rem; color: var(--muted); }

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Schibsted_Grotesk, Source_Serif_4 } from "next/font/google";
+import { Geist, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 
-const ui = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-ui" });
+const ui = Geist({ subsets: ["latin"], variable: "--font-ui" });
 const spoken = Source_Serif_4({ subsets: ["latin"], style: ["normal", "italic"], variable: "--font-spoken" });
 
 export const metadata: Metadata = {

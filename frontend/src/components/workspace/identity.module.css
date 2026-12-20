@@ -1,4 +1,4 @@
-.brand { display: inline-flex; align-items: center; gap: .6rem; color: var(--ink); font-weight: 800; font-size: 1.05rem; letter-spacing: -.02em; text-decoration: none; white-space: nowrap; }
+.brand { display: inline-flex; align-items: center; gap: .6rem; color: var(--ink); font-weight: 700; font-size: 1.05rem; letter-spacing: -.02em; text-decoration: none; white-space: nowrap; }
 /* The interviewer's face in miniature. */
 .mark { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 30px; height: 28px; border-radius: 46% 54% 50% 50% / 55% 48% 52% 45%; background: var(--accent); }
 .mark i { width: 4px; height: 9px; border-radius: 2px; background: var(--on-accent); }

@@ -1,7 +1,7 @@
 /* The call follows the video meetings people already know: two tiles and round controls. */
 .room {
-  --tile: light-dark(#dce2cc, #1e2620);
-  --avatar: light-dark(#7d8c70, #38473b);
+  --tile: light-dark(#e8ebf1, #1b1f26);
+  --avatar: light-dark(#5d6b88, #364157);
   --off: light-dark(#c23a30, #b8473f);
   color: var(--ink);
 }

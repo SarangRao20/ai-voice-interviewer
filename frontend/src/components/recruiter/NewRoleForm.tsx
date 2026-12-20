@@ -122,7 +122,7 @@ export function NewRoleForm() {
             <textarea value={question.text} onChange={(event) => update(index, "text", event.target.value)} required maxLength={500} rows={3} />
           </label>
           <label>
-            What should a strong answer demonstrate? One observable point per line.
+            What a strong answer shows, one point per line
             <textarea
               value={question.expectation}
               onChange={(event) => update(index, "expectation", event.target.value)}
@@ -139,17 +139,19 @@ export function NewRoleForm() {
         </fieldset>
       ))}
 
-      {questions.length < MAX_QUESTIONS && (
-        <button type="button" onClick={() => setQuestions([...questions, EMPTY])}>
-          Add question
-        </button>
-      )}
       <p className={styles.error} role="alert">
         {error}
       </p>
-      <button className={styles.primary} disabled={busy || writing}>
-        Create interview link
-      </button>
+      <div className={styles.formEnd}>
+        {questions.length < MAX_QUESTIONS ? (
+          <button type="button" onClick={() => setQuestions([...questions, EMPTY])}>
+            Add question
+          </button>
+        ) : <span />}
+        <button className={styles.primary} disabled={busy || writing}>
+          Create interview link
+        </button>
+      </div>
     </form>
   );
 }

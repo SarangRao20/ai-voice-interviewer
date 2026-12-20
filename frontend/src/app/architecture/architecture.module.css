@@ -4,11 +4,15 @@
 .page {
   --column: 42rem;
   --wide: 62rem;
-  max-width: var(--wide);
-  margin: 0 auto;
-  padding: 0 clamp(1.1rem, 4vw, 2.5rem) 6rem;
+  padding: 0 clamp(1.1rem, 3vw, 2.5rem) 6rem;
   font-size: 1.0625rem;
   line-height: 1.6;
+}
+
+/* The header spans the screen so its buttons sit in the corners; everything else is one centred column. */
+.page > :not(.nav) {
+  max-width: var(--wide);
+  margin-inline: auto;
 }
 
 /* Header */
