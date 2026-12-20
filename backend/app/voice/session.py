@@ -19,6 +19,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import asdict, replace
+from statistics import median
 from typing import Protocol
 
 from app.interview import engine
@@ -231,8 +232,8 @@ class InterviewSession:
 
     def finish_answer(self) -> None:
         """They pressed "Done": answer as soon as the last words have arrived."""
-        self._done_at = self._clock()
         if self._segments or self._untranscribed:
+            self._done_at = self._clock()
             self._arm_merge_timer()
 
     def on_transcript(self, text: str, stt_ms: int | None = None) -> None:
@@ -251,6 +252,7 @@ class InterviewSession:
             if self._segments:
                 self._arm_merge_timer()
             elif not self._untranscribed:
+                self._done_at = None
                 self._arm_nudge()
             return
         self._discard_draft()
@@ -373,8 +375,26 @@ class InterviewSession:
 
     async def _propose(self, turns: list[Turn]) -> Proposal:
         remaining = self._script.duration_seconds - (self._clock() - self._started_at)
-        script = replace(self._script, earlier=self._earlier())
+        script = replace(self._paced_script(), earlier=self._earlier())
         return await self._proposer.propose(script, self._progress, turns, remaining)
+
+    def _paced_script(self) -> Script:
+        """Rebuild pace from checkpointed timestamps, excluding warm-up and follow-ups."""
+        starts = {}
+        durations = {}
+        for row in self._records:
+            question = row["question"]
+            if question == "intro" or "at" not in row:
+                continue
+            if row["speaker"] == "interviewer":
+                starts.setdefault(question, row["at"])
+            elif question in starts:
+                durations.setdefault(question, row["at"] - starts[question])
+        # Speculative proposals run before the current answer is saved.
+        current = self._question_id()
+        if current in starts and current not in durations:
+            durations[current] = self._clock() - self._started_at - starts[current]
+        return replace(self._script, answer_seconds=median(durations.values()) if durations else 0)
 
     def _earlier(self) -> tuple[str, ...]:
         """The introduction and the last thing said on each recent question, cut short to spare the model's quota."""
@@ -405,7 +425,7 @@ class InterviewSession:
             for finding in proposal.findings:
                 found[finding["point"]] = {**finding, "turnId": rows[finding["turn"] - 1]["id"]}
             self._assessments[question.id] = [found[point] for point in sorted(found)]
-        decision = engine.next_move(self._script, self._progress, proposal, self._clock() - self._started_at)
+        decision = engine.next_move(self._paced_script(), self._progress, proposal, self._clock() - self._started_at)
         self._progress = decision.progress
         self._closing = decision.action is Action.END
         # Recorded as spoken: the sentence picking up their answer is what explains the question.

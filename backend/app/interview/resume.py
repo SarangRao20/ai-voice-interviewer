@@ -17,13 +17,12 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.interview import llm, planner
+from app.interview.engine import supplemental_slots
 
 log = logging.getLogger(__name__)
 
 MAX_BYTES = 2 * 1024 * 1024
-# Reserve most of the interview for common questions; personalization is optional.
 MAX_QUESTIONS = 2
-MINUTES_PER_QUESTION = 2
 TIMEOUT_SECONDS = 25
 # Enough for a long resume, and a small part of the model's daily allowance.
 MAX_CHARS = 8000
@@ -68,7 +67,7 @@ class ResumeQuestions(BaseModel):
 
 
 def question_count(minutes: int, core: int) -> int:
-    return min(MAX_QUESTIONS, max(0, minutes // 10), max(0, minutes // MINUTES_PER_QUESTION - core))
+    return supplemental_slots(minutes * 60, core)
 
 
 def as_stored(found: ResumeQuestions) -> list[dict]:
@@ -130,7 +129,7 @@ async def cached_questions(
 ) -> tuple[str, list[dict]]:
     """`read_resume`, remembered: the same file for the same role costs one model request a day. The key is a
     hash, so the file itself is still not stored. A change to the prompt starts afresh."""
-    asked = json.dumps(["adk-planner-v1", INSTRUCTION, role, core, minutes], sort_keys=True)
+    asked = json.dumps(["adk-planner-v1", question_count(minutes, len(core)), INSTRUCTION, role, core, minutes], sort_keys=True)
     key = "resume:" + hashlib.sha256(asked.encode() + pdf).hexdigest()
     try:
         if saved := await redis.get(key):

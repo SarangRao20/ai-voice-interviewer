@@ -136,7 +136,10 @@ def _after_introduction(script: Script, progress: Progress, proposal: Proposal, 
     if proposal.action is Action.REPEAT:
         progress = replace(progress, repeats_used=progress.repeats_used + 1)
         return Decision(Action.REPEAT, f"Sure. {progress.last_asked}", progress)
-    if progress.awaiting_ready:
+    if remaining < NEW_QUESTION_MIN_SECONDS:
+        return Decision(Action.END, CLOSING, progress)
+    core = sum(not q.section for q in script.questions)
+    if progress.awaiting_ready and remaining >= NEW_QUESTION_MIN_SECONDS * (core + 1):
         return Decision(Action.WAIT, INTRODUCE, Progress(introducing=True, last_asked=INTRODUCTION))
     first = script.questions[0]
     warmth = REASSURANCE if proposal.nervous else proposal.ack or "Thanks."
@@ -156,8 +159,7 @@ def _allowed_action(script: Script, progress: Progress, proposal: Proposal, rema
         or (_all_shown(progress, proposal) and (not proposal.stretch or progress.stretched))
         # Two answers in a row added nothing: that is their limit, and pressing on would only be grilling.
         or progress.dry_answers >= MAX_DRY_ANSWERS
-        or progress.probes_used >= MAX_PROBES_PER_QUESTION
-        or remaining < _time_needed_to_probe(script, progress)
+        or not can_probe(script, progress, remaining, stretch=proposal.stretch)
     ):
         action = Action.NEXT_QUESTION
     # Clarification is not an answer. Keep the current question until the clock expires
@@ -173,12 +175,24 @@ def _all_shown(progress: Progress, proposal: Proposal) -> bool:
     return 0 < proposal.points == len(progress.shown) and set(progress.shown.values()) == {"supported"}
 
 
-def _time_needed_to_probe(script: Script, progress: Progress) -> float:
+def supplemental_slots(seconds: int, core: int) -> int:
+    """Allow a minute to open, 90 seconds per core question and a minute per resume topic."""
+    spare = seconds - 60 - 90 * core
+    return min(2 if seconds >= 1200 else 1, max(0, spare // 60))
+
+
+def can_probe(script: Script, progress: Progress, remaining: float, *, stretch: bool = False) -> bool:
+    """Estimate the time still needed, independent of whether a candidate uploaded a resume."""
+    if progress.probes_used >= MAX_PROBES_PER_QUESTION or progress.stretched:
+        return False
     later = script.questions[progress.question_index + 1:]
     supplemental = bool(script.questions[progress.question_index].section)
     unasked = len(later) if supplemental else sum(not q.section for q in later)
-    each = NEW_QUESTION_MIN_SECONDS
-    if progress.probes_used >= USUAL_PROBES:
-        count = len(script.questions) if supplemental else sum(not q.section for q in script.questions)
-        each = max(each, 0.75 * script.duration_seconds / count)
-    return PROBE_MIN_SECONDS + each * unasked
+    each = max(NEW_QUESTION_MIN_SECONDS, min(120, script.answer_seconds))
+    reserve = 0
+    if not supplemental and (stretch or progress.probes_used >= USUAL_PROBES):
+        core = sum(not q.section for q in script.questions)
+        each = max(each, 0.75 * script.duration_seconds / core)
+        # Leave room for a closing discussion before spending time on optional depth.
+        reserve = 60 * supplemental_slots(script.duration_seconds, core)
+    return remaining >= PROBE_MIN_SECONDS + each * unasked + reserve

@@ -473,10 +473,12 @@ async def test_lost_first_transcript_recovers_silence_prompt(script, outbox, mon
     await session.close()
 
 
-async def test_let_me_finish_waits_for_done_however_long_they_pause(script, outbox):
+async def test_let_me_finish_waits_for_done_however_long_they_pause(script, outbox, monkeypatch):
+    monkeypatch.setattr("app.voice.session.DONE_SECONDS", MERGE)
     session, _, _ = make(script, outbox, NEXT)
     await session.start()
     session.set_hold(True)
+    session.finish_answer()  # Pressing Done during silence must not finish the next answer.
     session.on_transcript("First I checked the logs.")
     await asyncio.sleep(MERGE * 5)
     assert all(turn.speaker != "candidate" for turn in session.turns)
@@ -484,3 +486,16 @@ async def test_let_me_finish_waits_for_done_however_long_they_pause(script, outb
     await outbox.wait_for("caption")
     assert [t.text for t in session.turns if t.speaker == "candidate"] == ["First I checked the logs."]
     await session.close()
+
+
+async def test_reconnect_reconstructs_pace_from_first_answers(script, outbox):
+    checkpoint = {"turns": [
+        {"question": "intro", "speaker": "interviewer", "at": 0},
+        {"question": "intro", "speaker": "candidate", "at": 10},
+        {"question": "authz", "speaker": "interviewer", "at": 15},
+        {"question": "authz", "speaker": "candidate", "at": 105},
+        {"question": "authz", "speaker": "interviewer", "at": 110},
+        {"question": "authz", "speaker": "candidate", "at": 130},
+    ]}
+    session, _, _ = make(script, outbox, checkpoint=checkpoint, elapsed=140)
+    assert session._paced_script().answer_seconds == 90

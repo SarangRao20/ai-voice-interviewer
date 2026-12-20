@@ -43,7 +43,7 @@
 .form { display: grid; gap: 1.1rem; max-width: 48rem; padding-top: 2rem; }
 .form h2 { margin-bottom: -.6rem; }
 .form label { display: grid; gap: .35rem; font-size: .92rem; font-weight: 550; }
-.form input, .form textarea { border: 1px solid var(--rule); background: var(--surface); font: 400 1rem/1.5 var(--font-ui); width: 100%; }
+.form input, .form select, .form textarea { border: 1px solid var(--rule); background: var(--surface); font: 400 1rem/1.5 var(--font-ui); width: 100%; }
 .form textarea { padding: .6rem .9rem; border-radius: 6px; resize: vertical; }
 .form fieldset { border-radius: var(--radius-surface); min-width: 0; display: grid; gap: .85rem; padding: 1.3rem; border: 1px solid var(--rule); background: var(--surface); }
 .form legend { font-size: .85rem; color: var(--ink); font-weight: 650; padding: .15rem .6rem; border-radius: 5px; background: var(--subtle); }

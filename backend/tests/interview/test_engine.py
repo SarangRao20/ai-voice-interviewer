@@ -146,3 +146,24 @@ def test_each_part_of_the_interview_is_announced(script):
     )
     lines = scripted_lines(replace(script, warm_up=False, questions=(job, built, skill)))
     assert "your projects" in lines[0] and "skills for this role" in lines[1]
+
+
+def test_crowded_slot_goes_from_readiness_to_first_question(script):
+    short = replace(script, warm_up=True, duration_seconds=300, questions=script.questions * 4)
+    first = next_move(short, opening(short).progress, Proposal(action=Action.NEXT_QUESTION), 20)
+    assert first.say == short.questions[0].text
+    assert not first.progress.introducing
+
+
+def test_pacing_preserves_time_for_core_and_closing_discussion(script):
+    from app.interview.prompt import render_context
+
+    progress = Progress()
+    slow = replace(script, answer_seconds=100)
+    assert next_move(script, progress, PROBE, 800).action == Action.PROBE
+    assert next_move(slow, progress, PROBE, 800).action == Action.NEXT_QUESTION
+    assert "Probe available: no" in render_context(slow, progress, [], 100)
+    last = Progress(question_index=1)
+    optional = PROBE.model_copy(update={"stretch": True})
+    assert next_move(script, last, optional, 820).action == Action.END
+    assert next_move(script, last, PROBE, 820).action == Action.PROBE

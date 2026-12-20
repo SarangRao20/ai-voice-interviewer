@@ -39,6 +39,8 @@ class Script:
     warm_up: bool = True
     # What the candidate said before this question, in short, so a follow-up can connect to it.
     earlier: tuple[str, ...] = ()
+    # Estimated time from asking a question to receiving the first answer.
+    answer_seconds: float = 0
 
 
 @dataclass(frozen=True, slots=True)

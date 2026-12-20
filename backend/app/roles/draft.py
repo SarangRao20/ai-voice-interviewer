@@ -37,7 +37,11 @@ class Draft(BaseModel):
 
 def count_for(minutes: int) -> int:
     """Leaves time for follow-ups and for questions from the candidate's resume."""
-    return 3 if minutes < 10 else 4 if minutes <= 20 else 6
+    if minutes <= 20:
+        return 3 if minutes < 10 else 4
+    if minutes < 45:
+        return 6
+    return 7 if minutes < 60 else 8
 
 
 async def write_questions(title: str, description: str, minutes: int) -> list[dict]:
