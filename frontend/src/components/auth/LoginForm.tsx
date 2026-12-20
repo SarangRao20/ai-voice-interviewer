@@ -8,9 +8,6 @@ import styles from "./login.module.css";
 
 type Mode = "login" | "register";
 
-// A shared demo account, shown on purpose so reviewers can get in without signing up. Not a secret.
-const DEMO = { email: "demo@interviewer.example.com", password: "demo-recruiter-2026" };
-
 export function LoginForm() {
   const [mode, setMode] = useState<Mode>("login");
   const [error, setError] = useState("");
@@ -73,12 +70,6 @@ export function LoginForm() {
           <button className={styles.submit} type="submit" disabled={busy}>
             {busy ? "One moment…" : register ? "Create account" : "Sign in"}
           </button>
-          <aside className={styles.demo}>
-            <p><strong>Demo recruiter</strong></p>
-            <p>Email: <code>{DEMO.email}</code></p>
-            <p>Password: <code>{DEMO.password}</code></p>
-            <p><strong>Candidates</strong> do not sign in. Copy a role&rsquo;s link from the workspace and open it in a private window.</p>
-          </aside>
         </form>
       </div>
     </main>

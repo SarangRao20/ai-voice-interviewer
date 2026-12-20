@@ -1,7 +1,3 @@
-// The sample interview shown on the landing page.
-export const QUESTION = "How did your service know what a user was allowed to do?";
-export const ANSWER = "The token only had the user ID. The server looked up the role on every request.";
-
 export interface Finding {
   question: string;
   before: string;

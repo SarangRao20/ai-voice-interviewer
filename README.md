@@ -6,7 +6,7 @@ A recruiter describes a role and what a strong answer looks like. The candidate 
 to talk to an AI, and has a spoken interview. The recruiter then gets a review where each rating
 carries its reasons and the exact quotes it rests on, one click away from the transcript.
 
-![Recruiter review: ratings with quoted evidence next to the transcript](docs/screenshots/review.png)
+![Roundzero landing page showing the AI interviewer preview](docs/screenshots/landing.png)
 
 **Contents:**
 [What it does](#what-it-does) ·
@@ -51,6 +51,8 @@ candidate, and never sent or recorded.
 Each criterion shows its expected points, mixed findings, reasons, and the
 candidate's own words. Clicking a quote highlights it in the transcript. The recruiter saves Advance or
 Reject with a reason. The AI never makes that call.
+
+![Recruiter review with transcript quotes beside each rating](docs/screenshots/review.png)
 
 ---
 
