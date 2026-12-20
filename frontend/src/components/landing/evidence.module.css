@@ -1,94 +1,28 @@
-.evidence {
-  padding: clamp(4rem, 9vw, 8rem) 0 clamp(2rem, 5vw, 4rem);
-}
+.evidence { max-width: 56rem; margin: auto; padding-top: clamp(3rem, 8vw, 6rem); }
+.evidence header { margin-bottom: 2.5rem; text-align: center; }
+.evidence h2 { font-size: clamp(1.6rem, 3.2vw, 2.4rem); line-height: 1.15; letter-spacing: -0.03em; }
+.evidence header p { margin-top: 0.6rem; color: var(--muted); }
+.evidence ol { list-style: none; border: 1px solid var(--rule); border-radius: var(--radius-surface); background: var(--surface); }
+.evidence li { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1rem 2.5rem; padding: clamp(1.5rem, 3.5vw, 2.25rem); }
+.evidence li + li { border-top: 1px solid var(--rule); }
 
-.evidence header {
-  max-width: 40rem;
-  margin-bottom: clamp(2rem, 5vw, 4rem);
-}
+.verdict { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+.verdict h3 { font-size: 0.95rem; line-height: 1.4; }
+.verdict span { padding: 0.1rem 0.6rem; border-radius: 999px; background: var(--good); color: var(--good-ink); font-size: 0.78rem; font-weight: 700; }
+.verdict span[data-rating="partial"] { background: var(--partial); color: var(--partial-ink); }
 
-.evidence h2 {
-  margin-bottom: 0.75rem;
-  font-size: clamp(2rem, 4.5vw, 3.5rem);
-  line-height: 1.04;
-  letter-spacing: -0.035em;
-}
-
-.evidence header p {
-  color: var(--muted);
-  font-size: 1.1rem;
-}
-
-.evidence ol {
-  list-style: none;
-}
-
-.evidence li {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 1.5rem clamp(2rem, 6vw, 6rem);
-  padding: clamp(2rem, 4vw, 3.5rem) 0;
-  border-top: 1px solid var(--rule);
-}
-
-.asked {
-  margin-bottom: 0.75rem;
-  color: var(--muted);
-}
-
-.said {
-  font: 400 clamp(1.35rem, 2.6vw, 2.1rem) / 1.5 var(--font-spoken);
-  letter-spacing: -0.01em;
-}
-
+.asked { margin-bottom: 0.5rem; color: var(--muted); font-size: 0.9rem; }
+.said { font: 400 1.3rem / 1.6 var(--font-spoken); }
 /* The highlighter stroke; scrolling grows it from left to right. */
-.said mark {
-  padding: 0.05em 0.1em;
-  background: linear-gradient(var(--mark), var(--mark)) left / 100% 100% no-repeat;
-  color: inherit;
-  box-decoration-break: slice;
+.said mark { padding: 0.05em 0.1em; background: linear-gradient(var(--mark), var(--mark)) left / 100% 100% no-repeat; color: inherit; box-decoration-break: slice; }
+:global(:root[data-theme="dark"]) .said mark { background-image: linear-gradient(rgb(217 204 149 / 0.28), rgb(217 204 149 / 0.28)); }
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .said mark { background-image: linear-gradient(rgb(217 204 149 / 0.28), rgb(217 204 149 / 0.28)); }
 }
+.reason { margin-top: 0.85rem; color: var(--muted); font-size: 0.9rem; }
 
-:global(:root[data-theme="dark"]) .said mark {
-  background-image: linear-gradient(rgb(217 204 149 / 0.28), rgb(217 204 149 / 0.28));
-}
-
-.evidence article {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 0.6rem 1rem;
-  padding: 1.5rem;
-  border-radius: 20px;
-  background: var(--subtle);
-}
-
-.evidence h3 {
-  font-size: 1.15rem;
-}
-
-.evidence article span {
-  padding: 0.15rem 0.6rem;
-  border-radius: 999px;
-  background: var(--good);
-  color: var(--good-ink);
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-.evidence article span[data-rating="partial"] {
-  background: var(--partial);
-  color: var(--partial-ink);
-}
-
-.evidence article p {
-  grid-column: 1 / -1;
-  color: var(--muted);
-}
-
-@media (max-width: 56rem) {
-  .evidence li {
-    grid-template-columns: minmax(0, 1fr);
-  }
+@media (max-width: 44rem) {
+  .evidence li { grid-template-columns: minmax(0, 1fr); }
+  .verdict { flex-direction: row; justify-content: space-between; align-items: center; }
+  .said { font-size: 1.15rem; }
 }
