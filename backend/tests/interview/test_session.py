@@ -499,3 +499,33 @@ async def test_reconnect_reconstructs_pace_from_first_answers(script, outbox):
     ]}
     session, _, _ = make(script, outbox, checkpoint=checkpoint, elapsed=140)
     assert session._paced_script().answer_seconds == 90
+
+
+async def test_reconnect_at_closing_retains_correction_separately(script, outbox):
+    import copy
+    from dataclasses import replace
+
+    checkpoint = {}
+
+    async def save(state):
+        checkpoint.update(copy.deepcopy(state))
+
+    warm = replace(script, warm_up=True, resume_topic="Campus Connect", questions=script.questions[:1])
+    first, _, _ = make(warm, outbox, NEXT, NEXT, NEXT.model_copy(update={"assessed": True}), save=save)
+    await first.start()
+    await asyncio.sleep(MERGE)  # Let the fake greeting finish playing before the short reply.
+    for count, answer in enumerate(["Yes.", "I built the API.", "The token contains a role."], 2):
+        first.on_transcript(answer)
+        await outbox.wait_for("reply_end", count)
+    assert checkpoint["progress"]["wrapping_up"]
+    await first.close()
+
+    resumed, _, speaker = make(warm, outbox, NEXT, save=save, checkpoint=checkpoint, elapsed=90)
+    await resumed.start()
+    assert "add or correct" in speaker.spoken[0]
+    assert any("I built the API." in detail for detail in resumed._earlier())
+    resumed.on_transcript("Actually, only the user ID is in the token.")
+    await outbox.wait_for("ended")
+    assert checkpoint["turns"][-2]["question"] == "wrap_up"
+    assert checkpoint["closing"]
+    await resumed.close()

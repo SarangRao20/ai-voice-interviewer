@@ -54,7 +54,7 @@ export function ConsentStep({ token, role, onConsent }: Props) {
         <h1>You will be speaking with an AI interviewer</h1>
         <ul>
           <li>
-            {role.question_count} questions, up to {role.duration_minutes} minutes.
+            {role.question_count} role questions, plus follow-ups and optional resume topics. Up to {role.duration_minutes} minutes.
           </li>
           <li>Your microphone audio is streamed for transcription. The hiring team can review the saved transcript.</li>
           <li>The hiring team reviews your answers. A person makes the decision, not the AI.</li>

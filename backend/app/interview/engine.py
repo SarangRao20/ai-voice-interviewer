@@ -21,8 +21,8 @@ NEW_QUESTION_MIN_SECONDS = 45
 
 INTRODUCTION = "Could you tell me a little about yourself?"
 LETS_BEGIN = "Let's begin."
-READY = "Are you ready to start?"
-INTRODUCE = f"Great. Let's start with you. {INTRODUCTION}"
+READY = "Can you hear me clearly?"
+INTRODUCE = f"Take your time. {INTRODUCTION}"
 # Said when the interview moves to another part: their work, their projects, then the role's own questions.
 SECTION_LINES = {
     "experience": "Let's talk about your work experience.",
@@ -30,7 +30,8 @@ SECTION_LINES = {
     "": "Alright, now a few questions on the skills for this role.",
 }
 
-CLOSING = "That's all my questions. Thank you for your time. The hiring team will review your answers."
+WRAP_UP = "Before we finish, is there anything you'd like to add or correct about your technical answers?"
+CLOSING = "Thanks for walking me through your work today. The hiring team will review your answers. Take care."
 TAKE_YOUR_TIME = "Sure, take your time."
 # Said to someone who sounds nervous, before carrying on.
 REASSURANCE = "No rush, you're doing fine."
@@ -45,9 +46,8 @@ def opening(script: Script) -> Decision:
     first = script.questions[0].text
     name = script.candidate.split()[0] if script.candidate.split() else ""
     hello = (
-        f"Hi{' ' + name if name else ''}, welcome to your interview for the {script.role} role. "
-        f"I'm your AI interviewer, and we have about {minutes} minutes. "
-        "You can interrupt me or ask me to repeat anything."
+        f"Hi{' ' + name if name else ''}, I'm your AI interviewer for the {script.role} role. "
+        f"We have up to {minutes} minutes. Feel free to pause or ask me to repeat a question."
     )
     if script.warm_up:
         progress = Progress(introducing=True, awaiting_ready=True, last_asked=READY)
@@ -59,7 +59,7 @@ def opening(script: Script) -> Decision:
 def scripted_lines(script: Script) -> list[str]:
     """Every fixed line after the opening, in the order a call can need them."""
     first = [script.questions[0].text] if script.warm_up else []
-    return first + [_next_question_line(script, index) for index in range(1, len(script.questions))] + [CLOSING]
+    return first + [_next_question_line(script, index) for index in range(1, len(script.questions))] + ([WRAP_UP] if script.warm_up else []) + [CLOSING]
 
 
 def _next_question_line(script: Script, index: int) -> str:
@@ -75,6 +75,12 @@ def _next_question_line(script: Script, index: int) -> str:
 
 def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_seconds: float) -> Decision:
     remaining = script.duration_seconds - elapsed_seconds
+    if progress.wrapping_up:
+        if remaining > 0 and proposal.action is Action.REPEAT:
+            return Decision(Action.REPEAT, WRAP_UP, progress)
+        if remaining > 0 and proposal.action is Action.WAIT:
+            return Decision(Action.WAIT, TAKE_YOUR_TIME, progress)
+        return Decision(Action.END, CLOSING, progress)
     if progress.introducing:
         return _after_introduction(script, progress, proposal, remaining)
     if proposal.assessed:
@@ -123,6 +129,12 @@ def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_se
             calm = REASSURANCE if proposal.nervous else ""
             return Decision(action, _next_question_line(script, index), progress, overridden, calm)
         case Action.END:
+            if (
+                script.warm_up and proposal.action is not Action.END and proposal.assessed
+                and progress.question_index == len(script.questions) - 1 and remaining >= 60
+            ):
+                wrap = Progress(question_index=progress.question_index, wrapping_up=True, last_asked=WRAP_UP)
+                return Decision(Action.NEXT_QUESTION, WRAP_UP, wrap, overridden)
             return Decision(action, CLOSING, progress, overridden)
 
 
@@ -140,10 +152,15 @@ def _after_introduction(script: Script, progress: Progress, proposal: Proposal, 
         return Decision(Action.END, CLOSING, progress)
     core = sum(not q.section for q in script.questions)
     if progress.awaiting_ready and remaining >= NEW_QUESTION_MIN_SECONDS * (core + 1):
+        if script.resume_topic and remaining >= 90 * core + 90:
+            question = f"To start, what was your part in {script.resume_topic}?"
+            return Decision(Action.WAIT, question, Progress(introducing=True, last_asked=question))
         return Decision(Action.WAIT, INTRODUCE, Progress(introducing=True, last_asked=INTRODUCTION))
     first = script.questions[0]
     warmth = REASSURANCE if proposal.nervous else proposal.ack or "Thanks."
     opener = SECTION_LINES[first.section] if first.section else LETS_BEGIN
+    if script.resume_topic:
+        opener = "Let's move to the role questions."
     return Decision(
         Action.NEXT_QUESTION, first.text, Progress(last_asked=first.text), lead=f"{warmth} {opener}"
     )

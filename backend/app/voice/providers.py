@@ -47,6 +47,7 @@ def gnani_providers(settings: Settings) -> Providers:
             settings.tts_voice,
             settings.tts_language,
             settings.tts_sample_rate,
+            slow=settings.tts_speed == "slow",
         ),
         silence_ms=settings.stt_min_silence_ms,
     )
