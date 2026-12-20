@@ -17,7 +17,7 @@ class Finding(BaseModel):
 
 
 class Observation(BaseModel):
-    intent: Literal["answer", "brush_off", "unsure", "unclear_audio", "repeat", "clarify", "thinking", "skip", "stop"]
+    intent: Literal["answer", "off_topic", "brush_off", "unsure", "unclear_audio", "repeat", "clarify", "thinking", "skip", "stop"]
     mood: Literal["calm", "nervous"] = "calm"
     ack: str = Field(default="", description="A short sentence picking up what they said. No praise, no verdict.")
     rephrase: str = Field(default="", description="For clarify: the current question in simpler words.")
@@ -62,6 +62,18 @@ def interpret(
     nervous = observation.mood == "nervous"
     if introducing and intent in ("answer", "brush_off", "unsure", "skip"):
         return Proposal(action=Action.NEXT_QUESTION, ack=_acknowledgement(observation.ack), nervous=nervous)
+    if intent == "off_topic":
+        if introducing:
+            return Proposal(action=Action.REPEAT)
+        return Proposal(
+            action=Action.PROBE, assessed=True, gained=False,
+            probe="Let's return to the question. Can you walk me through your approach?",
+        )
+    if intent in ("answer", "brush_off") and turns and familiarity_only(turns[-1].text):
+        return Proposal(
+            action=Action.PROBE, assessed=True, gained=False,
+            probe="Could you walk me through a small example, step by step?",
+        )
     asked = [question.text, *(part for turn in turns if turn.speaker == "interviewer"
                               for part in re.findall(r"[^.?!]*\?", turn.text))]
     if intent in PUSH_BACK:
@@ -147,9 +159,19 @@ ASKS_AGAIN = re.compile(r"repeat|again|say that|the question|pardon|sorry|huh|wh
 SHORT_WORDS = 10
 
 
+def familiarity_only(text: str) -> bool:
+    """A bare claim of familiarity gives us a reason to ask for an example."""
+    return bool(re.fullmatch(
+        r"(?:(?:yes|yeah|yep|haan|ha|sure)[, ]+)?"
+        r"(?:yes|yeah|yep|haan|i (?:know|understand)(?: it| that| this)?|"
+        r"i(?:'m| am) familiar with (?:it|that|this)|(?:mujhe )?(?:aata|ata|pata) hai)",
+        text.strip().rstrip(".!।").strip(), re.IGNORECASE,
+    ))
+
+
 def non_answer(text: str) -> bool:
     """A short "idk" or "it was easy" is never evidence of anything."""
-    return len(text.split()) <= SHORT_WORDS and bool(UNSURE.search(text) or BRUSH_OFF.search(text))
+    return familiarity_only(text) or (len(text.split()) <= SHORT_WORDS and bool(UNSURE.search(text) or BRUSH_OFF.search(text)))
 
 
 def _checked_intent(intent: str, said: str) -> str:
