@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Evidence } from "@/components/landing/Evidence";
-import { HeroMap } from "@/components/landing/HeroMap";
+import { VoicePreview } from "@/components/landing/VoicePreview";
 import { Brand } from "@/components/workspace/Identity";
 import { ThemeToggle } from "@/components/workspace/ThemeToggle";
 import { apiGet } from "@/lib/server";
@@ -31,18 +31,24 @@ export default function Home() {
         </div>
       </nav>
 
-      <header className={styles.hero}>
-        <div className={styles.heroIntro}>
-          <div>
-            <h1>Hear the answer. See the evidence.</h1>
-            <p>Run a first-round voice interview and review the candidate’s own words behind each finding.</p>
-          </div>
-          <Link className={styles.primary} href="/recruiter">Set up an interview</Link>
-        </div>
-        <HeroMap />
-      </header>
+      <VoicePreview
+        action={<Link className={styles.primary} href="/recruiter">Set up an interview</Link>}
+      >
+        <h1>Hear the answer. <br />See the evidence.</h1>
+        <p>A first-round AI voice interview, reviewed through the candidate’s own words.</p>
+      </VoicePreview>
 
       <Evidence />
+
+      <section className={styles.close} aria-labelledby="close">
+        <h2 id="close">Try it with one of your own roles.</h2>
+        <Link className={styles.primary} href="/recruiter">Set up an interview</Link>
+      </section>
+
+      <footer className={styles.footer}>
+        <p>Candidates join from a link and are told the interviewer is an AI.</p>
+        <Link href="/architecture">System architecture</Link>
+      </footer>
 
     </main>
   );

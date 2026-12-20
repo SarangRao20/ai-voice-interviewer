@@ -1,27 +1,43 @@
-.page { max-width: 84rem; overflow-x: clip; margin: auto; padding: 0 clamp(1.25rem, 5vw, 4rem) 2rem; }
+.page { max-width: 72rem; overflow-x: clip; margin: auto; padding: 0 clamp(1.25rem, 5vw, 3rem); }
 
 .nav, .nav > div { display: flex; align-items: center; gap: 1.25rem; }
-.nav { justify-content: space-between; }
-.nav { min-height: 5rem; }
+.nav { justify-content: space-between; min-height: 5rem; }
 .nav a { text-decoration: none; }
-.account { padding: 0.55rem 1.1rem; border: 1px solid var(--ink); border-radius: var(--radius); color: var(--ink); font-weight: 600; font-size: 0.95rem; white-space: nowrap; }
+.account { padding: 0.5rem 1rem; border: 1px solid var(--rule); border-radius: var(--radius); color: var(--ink); font-weight: 600; font-size: 0.95rem; white-space: nowrap; }
 .account:hover { background: var(--subtle); }
 
-.hero { padding: clamp(1.5rem, 3vw, 3rem) 0; }
-.heroIntro { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
-.hero h1 { font: 800 clamp(2rem, 4vw, 3.6rem)/1.03 var(--font-ui); letter-spacing: -.055em; }
-.heroIntro p { margin-top: .55rem; max-width: 60ch; color: var(--muted); }
-.map { border: 1px solid var(--rule); background: var(--surface); border-radius: var(--radius-surface); overflow: hidden; }
-.mapBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem 1rem; }
-.mapBar a { font-weight: 650; }
-.mapBar button { font-size: .82rem; padding: .4rem .65rem; }
-.viewport { overflow-x: auto; background: #f8faf9; }
-.viewport object { pointer-events: none; display: block; width: 100%; height: auto; min-width: 850px; aspect-ratio: 1400 / 730; }
-@media (prefers-reduced-motion: reduce) { .mapBar button { display: none; } }
-.primary { display: inline-flex; padding: 0.95rem 1.6rem; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-weight: 700; text-decoration: none; }
+/* One screen: the interviewer, the claim, two things to do. */
+.hero { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6rem; min-height: min(calc(100svh - 5rem), 50rem); padding: 1rem 0 3rem; text-align: center; }
+.avatar { position: relative; width: 100%; height: clamp(10rem, 27svh, 15rem); }
+.copy h1 { font: 700 clamp(2.4rem, 6vw, 4.5rem) / 1.02 var(--font-ui); letter-spacing: -0.04em; }
+.copy p { max-width: 36ch; margin: 1.1rem auto 0; color: var(--muted); font-size: 1.125rem; text-wrap: balance; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+.primary { display: inline-flex; align-items: center; min-height: 3rem; padding: 0 1.5rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 700; text-decoration: none; }
 .primary:hover { filter: brightness(1.12); }
+.listen { display: inline-flex; align-items: center; gap: 0.65rem; min-height: 3rem; padding: 0 1.25rem; border-radius: 999px; background: transparent; font-weight: 600; }
+
+.icon { border: 5px solid transparent; border-right: 0; border-left: 9px solid currentColor; }
+.icon[data-playing="true"] { width: 9px; height: 11px; border: solid currentColor; border-width: 0 3px; }
+.wave { position: relative; display: flex; align-items: center; gap: 2px; height: 1.25rem; }
+.wave i { width: 2px; border-radius: 1rem; background: var(--accent); }
+.wave::after { content: ""; position: absolute; inset: 0 0 0 var(--played, 0%); background: var(--paper); opacity: 0.6; }
+
+.caption { max-width: 34rem; min-height: 3.2em; color: var(--muted); font: italic 400 1.15rem / 1.6 var(--font-spoken); text-wrap: balance; }
+
+.close { display: flex; flex-direction: column; align-items: center; gap: 1.5rem; padding: clamp(4rem, 10vw, 7rem) 0; text-align: center; }
+.close h2 { font-size: clamp(1.6rem, 3.2vw, 2.4rem); line-height: 1.15; letter-spacing: -0.03em; }
+
+.footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem 2rem; padding: 1.75rem 0 2.25rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.9rem; }
+
 @media (max-width: 580px) {
   .nav > div { gap: 0.6rem; }
   .nav > a:first-child { font-size: 0.92rem; }
-  .account { padding: 0.5rem 0.75rem; }
+  .account { padding: 0.45rem 0.7rem; }
+  .actions { flex-direction: column; align-items: stretch; }
+  .primary, .listen { justify-content: center; }
+}
+@media (max-width: 370px) {
+  .nav > div { gap: 0.25rem; }
+  .nav > a:first-child { font-size: 0.8rem; }
+  .account { padding: 0.45rem 0.55rem; font-size: 0.85rem; }
 }

@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { FINDINGS } from "./session";
 import styles from "./evidence.module.css";
 
-/** Scrolling marks each quote in the answer, and its rating arrives beside it. */
+/** A sample review. Scrolling draws the highlighter over the words each rating rests on. */
 export function Evidence() {
   const section = useRef<HTMLElement>(null);
 
@@ -14,11 +14,12 @@ export function Evidence() {
     gsap.registerPlugin(ScrollTrigger);
     const media = gsap.matchMedia(section);
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.utils.toArray<HTMLElement>("[data-finding]").forEach((row) => {
-        gsap
-          .timeline({ scrollTrigger: { trigger: row, start: "top 78%", end: "top 42%", scrub: 0.6 } })
-          .fromTo(row.querySelector("mark"), { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", ease: "none" })
-          .from(row.querySelector("article"), { autoAlpha: 0, x: 60, rotate: 2, ease: "power2.out" }, "-=0.2");
+      gsap.utils.toArray<HTMLElement>("mark").forEach((mark) => {
+        gsap.fromTo(mark, { backgroundSize: "0% 100%" }, {
+          backgroundSize: "100% 100%",
+          ease: "none",
+          scrollTrigger: { trigger: mark, start: "top 90%", end: "clamp(top 60%)", scrub: 0.35 },
+        });
       });
     });
     return () => media.revert();
@@ -27,25 +28,25 @@ export function Evidence() {
   return (
     <section className={styles.evidence} ref={section} aria-labelledby="evidence">
       <header>
-        <h2 id="evidence">No rating without a sentence behind it</h2>
-        <p>A sample review. Each rating is tied to words the candidate actually said.</p>
+        <h2 id="evidence">Every rating shows its source</h2>
+        <p>A sample review for a backend role.</p>
       </header>
       <ol>
         {FINDINGS.map((finding) => (
-          <li key={finding.criterion} data-finding>
-            <div className={styles.turn}>
+          <li key={finding.criterion}>
+            <div className={styles.verdict}>
+              <h3>{finding.criterion}</h3>
+              <span data-rating={finding.rating}>{finding.label}</span>
+            </div>
+            <div>
               <p className={styles.asked}>{finding.question}</p>
               <p className={styles.said}>
                 {finding.before}
                 <mark>{finding.quote}</mark>
                 {finding.after}
               </p>
+              <p className={styles.reason}>{finding.reason}</p>
             </div>
-            <article>
-              <h3>{finding.criterion}</h3>
-              <span data-rating={finding.rating}>{finding.label}</span>
-              <p>{finding.reason}</p>
-            </article>
           </li>
         ))}
       </ol>
