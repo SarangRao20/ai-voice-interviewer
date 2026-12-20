@@ -8,6 +8,11 @@ carries its reasons and the exact quotes it rests on, one click away from the tr
 
 ![Roundzero landing page showing the AI interviewer preview](docs/screenshots/landing.png)
 
+**Live demo:** [roundzero.duckdns.org](https://roundzero.duckdns.org/). Sign in as the demo recruiter with
+`demo@interviewer.example.com` and password `demo-recruiter-2026`. The same credentials appear on the
+sign-in page. The demo workspace has a Backend Engineer role and completed interviews to review.
+Candidates join from an interview link and do not need an account.
+
 **Contents:**
 [What it does](#what-it-does) ·
 [How the interviewer behaves](#how-the-interviewer-behaves) ·

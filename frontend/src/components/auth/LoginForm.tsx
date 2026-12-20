@@ -8,6 +8,9 @@ import styles from "./login.module.css";
 
 type Mode = "login" | "register";
 
+// Public demo credentials for assignment reviewers.
+const DEMO = { email: "demo@interviewer.example.com", password: "demo-recruiter-2026" };
+
 export function LoginForm() {
   const [mode, setMode] = useState<Mode>("login");
   const [error, setError] = useState("");
@@ -70,6 +73,12 @@ export function LoginForm() {
           <button className={styles.submit} type="submit" disabled={busy}>
             {busy ? "One moment…" : register ? "Create account" : "Sign in"}
           </button>
+          <aside className={styles.demo}>
+            <p><strong>Demo recruiter</strong></p>
+            <p>Email: <code>{DEMO.email}</code></p>
+            <p>Password: <code>{DEMO.password}</code></p>
+            <p>Candidates open an interview link and do not sign in.</p>
+          </aside>
         </form>
       </div>
     </main>
