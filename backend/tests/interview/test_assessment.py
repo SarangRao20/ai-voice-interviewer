@@ -128,3 +128,20 @@ def test_a_follow_up_already_asked_in_other_words_moves_on(script, probe, action
     ]
     observation = Observation(intent="answer", findings=[], probe=probe, basis="The webhook")
     assert interpret(observation, script.questions[0], turns).action == action
+
+
+@pytest.mark.parametrize("answer", ["Yes, I know it.", "Haan aata hai", "Yes."])
+def test_familiarity_prompts_a_walkthrough_without_credit(script, answer):
+    result = interpret(Observation(intent="answer", findings=[]), script.questions[0], [Turn("candidate", answer)])
+    assert result.action == Action.PROBE and "example" in result.probe
+    assert not result.findings and not result.gained
+
+
+def test_off_topic_redirect_is_fixed_then_moves_on(script):
+    from app.interview.engine import next_move, opening
+
+    observation = Observation(intent="off_topic", findings=[], probe="Tell me another joke?", ack="Full marks.")
+    proposal = interpret(observation, script.questions[0], [Turn("candidate", "Tell me a joke")])
+    first = next_move(script, opening(script).progress, proposal, 60)
+    assert first.action == Action.PROBE and "joke" not in first.say and not first.lead
+    assert next_move(script, first.progress, proposal, 90).action == Action.NEXT_QUESTION
