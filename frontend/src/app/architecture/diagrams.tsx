@@ -1,341 +1,226 @@
-"use client";
-
-import type { ReactNode } from "react";
-import type { OverviewNodeId } from "./data";
 import s from "./architecture.module.css";
 
-function LineLegend() {
+/* Diagrams are drawn by hand: fixed coordinates in a 1000 × 480 box, so nothing can overlap.
+   Below 900 px the map would shrink below readable size, so a plain grouped list replaces it. */
+
+type Box = { x: number; y: number; w: number; h: number; title: string; lines: string[]; strong?: boolean };
+
+function Node({ x, y, w, h, title, lines, strong }: Box) {
   return (
-    <div className={s.lineLegend} aria-hidden="true">
-      <span className={s.legendItem}>
-        <svg width="28" height="10" viewBox="0 0 28 10">
-          <line x1="0" y1="5" x2="28" y2="5" className={s.connectorSolid} />
-        </svg>
-        During the call
-      </span>
-      <span className={s.legendItem}>
-        <svg width="28" height="10" viewBox="0 0 28 10">
-          <line x1="0" y1="5" x2="28" y2="5" className={s.connectorDashed} />
-        </svg>
-        After the call / in the background
-      </span>
-    </div>
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx={10} className={strong ? s.nodeStrong : s.node} />
+      <text x={x + 14} y={y + 26} className={s.nodeTitle}>{title}</text>
+      {lines.map((line, i) => (
+        <text key={line} x={x + 14} y={y + 47 + i * 19} className={s.nodeText}>{line}</text>
+      ))}
+    </g>
   );
 }
 
-function FlowArrow({ dashed = false, accent = false, down = false }: { dashed?: boolean; accent?: boolean; down?: boolean }) {
-  const cls = accent ? s.connectorAccent : dashed ? s.connectorDashed : s.connectorSolid;
-  if (down) {
-    return (
-      <span className={s.arrowDown} aria-hidden="true">
-        <svg width="14" height="24" viewBox="0 0 14 24">
-          <line x1="7" y1="0" x2="7" y2="18" className={cls} />
-          <path d="M2 14 L7 22 L12 14" className={accent ? s.arrowHeadAccent : dashed ? s.arrowHeadDashed : s.arrowHead} />
-        </svg>
-      </span>
-    );
-  }
+const BOXES: Box[] = [
+  { x: 20, y: 95, w: 150, h: 70, title: "Candidate", lines: ["browser, mic, speaker"] },
+  { x: 20, y: 330, w: 150, h: 70, title: "Recruiter", lines: ["sets up, reviews"] },
+  { x: 225, y: 330, w: 150, h: 70, title: "Web app", lines: ["Next.js pages"] },
+  {
+    x: 410, y: 65, w: 335, h: 135, title: "Backend", strong: true,
+    lines: ["FastAPI with a Google ADK agent", "Runs the live call and the API.", "Saves the interview after every turn."],
+  },
+  { x: 410, y: 260, w: 160, h: 70, title: "PostgreSQL", lines: ["interviews, ratings"] },
+  { x: 595, y: 260, w: 150, h: 70, title: "Redis", lines: ["report queue"] },
+  { x: 595, y: 390, w: 150, h: 70, title: "Report worker", lines: ["grades after the call"] },
+  { x: 825, y: 62, w: 160, h: 66, title: "Gnani STT", lines: ["audio in, words out"] },
+  { x: 825, y: 138, w: 160, h: 66, title: "Gnani TTS", lines: ["words in, audio out"] },
+  { x: 825, y: 260, w: 160, h: 70, title: "Language models", lines: ["Groq, Gemini backup"] },
+];
+
+export function SystemMap() {
   return (
-    <span className={s.arrowRight} aria-hidden="true">
-      <svg width="24" height="14" viewBox="0 0 24 14">
-        <line x1="0" y1="7" x2="18" y2="7" className={cls} />
-        <path d="M14 2 L22 7 L14 12" className={accent ? s.arrowHeadAccent : dashed ? s.arrowHeadDashed : s.arrowHead} />
+    <figure className={s.figure}>
+      <svg
+        className={s.map}
+        viewBox="0 0 1000 480"
+        role="img"
+        aria-label="System map: the candidate's browser streams audio to the backend, which talks to Gnani speech services and a language model, saves to PostgreSQL, and queues the report for a worker."
+      >
+        <defs>
+          <marker id="arrow-live" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" className={s.headLive} />
+          </marker>
+          <marker id="arrow-plain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" className={s.headPlain} />
+          </marker>
+        </defs>
+
+        <rect x={205} y={20} width={560} height={450} rx={16} className={s.boundary} />
+        <text x={20} y={48} className={s.groupLabel}>People</text>
+        <text x={225} y={48} className={s.groupLabel}>One server, Docker Compose</text>
+        <text x={825} y={48} className={s.groupLabel}>Outside services</text>
+
+        {/* During the call */}
+        <path d="M170 130 H410" className={s.live} markerStart="url(#arrow-live)" markerEnd="url(#arrow-live)" />
+        <text x={290} y={119} textAnchor="middle" className={s.edgeLabel}>live audio</text>
+        <path d="M745 95 H825" className={s.live} markerStart="url(#arrow-live)" markerEnd="url(#arrow-live)" />
+        <path d="M745 171 H825" className={s.live} markerStart="url(#arrow-live)" markerEnd="url(#arrow-live)" />
+        <path d="M745 190 H790 V295 H825" className={s.live} markerEnd="url(#arrow-live)" />
+        <text x={782} y={236} textAnchor="end" className={s.edgeLabel}>1 call a turn</text>
+
+        {/* Saving and the recruiter side */}
+        <path d="M170 365 H225" className={s.plain} markerEnd="url(#arrow-plain)" />
+        <path d="M300 330 V180 H410" className={s.plain} markerEnd="url(#arrow-plain)" />
+        <text x={308} y={243} className={s.edgeLabel}>API</text>
+        <path d="M490 200 V260" className={s.plain} markerEnd="url(#arrow-plain)" />
+        <text x={498} y={236} className={s.edgeLabel}>every turn</text>
+
+        {/* After the call */}
+        <path d="M670 200 V260" className={s.after} markerEnd="url(#arrow-plain)" />
+        <path d="M670 330 V390" className={s.after} markerEnd="url(#arrow-plain)" />
+        <path d="M595 425 H490 V330" className={s.after} markerEnd="url(#arrow-plain)" />
+        <text x={543} y={415} textAnchor="middle" className={s.edgeLabel}>ratings</text>
+        <path d="M745 425 H905 V330" className={s.after} markerEnd="url(#arrow-plain)" />
+        <text x={825} y={415} textAnchor="middle" className={s.edgeLabel}>grading</text>
+
+        {BOXES.map((box) => <Node key={box.title} {...box} />)}
       </svg>
-    </span>
-  );
-}
 
-function NodeButton({
-  id,
-  title,
-  sub,
-  selected,
-  onSelect,
-  dashed = false,
-}: {
-  id: OverviewNodeId;
-  title: string;
-  sub?: string;
-  selected: OverviewNodeId;
-  onSelect: (id: OverviewNodeId) => void;
-  dashed?: boolean;
-}) {
-  const active = selected === id;
-  return (
-    <button
-      type="button"
-      className={`${s.dBox} ${s.dNodeBtn} ${active ? s.dNodeSelected : ""} ${dashed ? s.dBoxDashed : ""}`}
-      aria-pressed={active}
-      onClick={() => onSelect(id)}
-    >
-      <span className={s.dBoxTitle}>{title}</span>
-      {sub && <span className={s.dBoxSub}>{sub}</span>}
-    </button>
-  );
-}
-
-function EdgeChip({ text, dashed = false }: { text: string; dashed?: boolean }) {
-  return (
-    <div className={s.edgeSlot} aria-hidden="true">
-      <span className={dashed ? s.edgeLineDashed : s.edgeLineSolid} />
-      <span className={s.edgeChip}>{text}</span>
-    </div>
-  );
-}
-
-export function OverviewDiagram({
-  selected,
-  onSelect,
-}: {
-  selected: OverviewNodeId;
-  onSelect: (id: OverviewNodeId) => void;
-}) {
-  return (
-    <div
-      className={s.diagramWrap}
-      role="img"
-      aria-label="Candidate and recruiter browsers connect through Caddy to the web app and interview server, which talks to Gnani speech services, language models, Postgres, Redis, and the background grading worker."
-    >
-      <LineLegend />
-
-      <div className={s.overviewGrid}>
-        {/* Column 1: Browsers */}
-        <div className={s.ovCol}>
-          <p className={s.ovColLabel}>Browsers</p>
-          <NodeButton id="candidate" title="Candidate's browser" sub="Mic and speaker" selected={selected} onSelect={onSelect} />
-          <NodeButton id="recruiter" title="Recruiter's browser" sub="Roles and reviews" selected={selected} onSelect={onSelect} />
-        </div>
-
-        {/* Connector column 1 -> 2 */}
-        <div className={s.ovEdges}>
-          <EdgeChip text="audio and replies" />
-        </div>
-
-        {/* Column 2: Our server */}
-        <div className={s.ovServer}>
-          <p className={s.ovColLabel}>Our server</p>
-          <div className={s.ovServerTop}>
-            <NodeButton id="caddy" title="Caddy" sub="HTTPS proxy" selected={selected} onSelect={onSelect} />
-            <FlowArrow />
-            <div className={s.ovPair}>
-              <NodeButton id="web" title="Web app" sub="Next.js" selected={selected} onSelect={onSelect} />
-              <NodeButton id="server" title="Interview server" sub="FastAPI + ADK" selected={selected} onSelect={onSelect} />
-            </div>
-          </div>
-
-          <div className={s.ovMidLabels} aria-hidden="true">
-            <span className={s.edgeChip}>saves every turn</span>
-            <span className={s.edgeChip}>after the call</span>
-          </div>
-
-          <div className={s.ovServerBottom}>
-            <NodeButton id="postgres" title="Postgres" sub="Saved turns" selected={selected} onSelect={onSelect} />
-            <FlowArrow dashed />
-            <NodeButton id="redis" title="Redis" sub="Queue" selected={selected} onSelect={onSelect} dashed />
-            <FlowArrow dashed />
-            <NodeButton id="worker" title="Grading worker" sub="Celery" selected={selected} onSelect={onSelect} dashed />
-          </div>
-          <p className={s.ovReturnNote} aria-hidden="true">
-            <span className={s.dashedInline} /> Grading worker calls models and saves ratings back to Postgres.
-          </p>
-        </div>
-
-        {/* Connector column 2 -> 3 */}
-        <div className={s.ovEdges}>
-          <EdgeChip text="words / speech" />
-          <EdgeChip text="one call per turn" />
-          <EdgeChip text="after the call" dashed />
-        </div>
-
-        {/* Column 3: Outside services */}
-        <div className={s.ovCol}>
-          <p className={s.ovColLabel}>Outside services</p>
-          <NodeButton id="stt" title="Gnani speech-to-text" sub="Streaming words" selected={selected} onSelect={onSelect} />
-          <NodeButton id="tts" title="Gnani text-to-speech" sub="Streaming voice" selected={selected} onSelect={onSelect} />
-          <NodeButton id="models" title="Language models" sub="Groq, Gemini" selected={selected} onSelect={onSelect} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function OneTurnDiagram() {
-  return (
-    <div
-      className={s.diagramWrap}
-      role="img"
-      aria-label="Six steps from listening to speaking, forking at step three where simple requests like explain it slightly take the 0 ms rules path highlighted in accent color."
-    >
-      <LineLegend />
-
-      <div className={s.turnFlow}>
-        <div className={s.turnStep}>
-          <div className={s.dBox}>
-            <span className={s.dBoxTitle}>1. Listen</span>
-          </div>
-          <span className={s.stepTime}>32 ms pieces</span>
-        </div>
-
-        <FlowArrow />
-
-        <div className={s.turnStep}>
-          <div className={s.dBox}>
-            <span className={s.dBoxTitle}>2. End of turn</span>
-          </div>
-          <span className={s.stepTime}>0.8 – 3.5 s pause</span>
-        </div>
-
-        <FlowArrow />
-
-        <div className={s.turnFork}>
-          <div className={`${s.dBox} ${s.dBoxAccent}`}>
-            <span className={s.dBoxTitle}>3. Simple request</span>
-            <span className={s.dBoxSub}>reply in 0 ms</span>
-          </div>
-          <div className={s.dBox}>
-            <span className={s.dBoxTitle}>4. Anything else</span>
-            <span className={s.dBoxSub}>one model call (≤ 4 s)</span>
-          </div>
-        </div>
-
-        <FlowArrow accent />
-
-        <div className={s.turnStep}>
-          <div className={`${s.dBox} ${s.dBoxAccent}`}>
-            <span className={s.dBoxTitle}>5. Apply rules</span>
-          </div>
-          <span className={s.stepTime}>&lt; 1 ms</span>
-        </div>
-
-        <FlowArrow accent />
-
-        <div className={s.turnStep}>
-          <div className={`${s.dBox} ${s.dBoxAccent}`}>
-            <span className={s.dBoxTitle}>6. Speak</span>
-          </div>
-          <span className={s.stepTime}>0.4 s filler · 0.6 s stop</span>
-        </div>
+      <div className={s.mapList}>
+        <dl>
+          <dt>People</dt>
+          <dd><b>Candidate</b> speaks through the browser. Audio streams to the backend both ways.</dd>
+          <dd><b>Recruiter</b> sets up roles and reviews reports in the web app.</dd>
+          <dt>One server, Docker Compose</dt>
+          <dd><b>Backend</b> (FastAPI with a Google ADK agent) runs the live call and the API, and saves after every turn.</dd>
+          <dd><b>PostgreSQL</b> holds interviews, transcripts and ratings.</dd>
+          <dd><b>Redis</b> queues the report when a call ends.</dd>
+          <dd><b>Report worker</b> grades the transcript after the call.</dd>
+          <dd><b>Web app</b> (Next.js) serves the pages.</dd>
+          <dt>Outside services</dt>
+          <dd><b>Gnani STT and TTS</b> turn audio into words and words into audio.</dd>
+          <dd><b>Language models</b> on Groq, with Gemini as the backup: at most one call per turn.</dd>
+        </dl>
       </div>
 
-      <p className={s.forkCaption}>
-        Highlighted path: <span className={s.spokenInline}>“Can you explain it slightly?”</span> is caught by step 3 in 0 ms, then phrased by the Help helper.
-      </p>
-    </div>
+      <figcaption className={s.legend}>
+        <span><i className={s.keyLive} /> during the call</span>
+        <span><i className={s.keyPlain} /> saving and the recruiter&rsquo;s pages</span>
+        <span><i className={s.keyAfter} /> after the call</span>
+      </figcaption>
+    </figure>
   );
 }
 
-export function StagesDiagram() {
-  const stages: Array<{ title: string; sub?: string }> = [
-    { title: "Mic check" },
-    { title: "Introduction", sub: "not scored" },
-    { title: "Role questions", sub: "same for everyone" },
-    { title: "Resume questions", sub: "optional" },
-    { title: "Strengths", sub: "not scored" },
-    { title: "Wrap-up" },
-    { title: "Goodbye" },
-  ];
+/* Seconds after the candidate's last word. Sources: docs/providers.md (measured 18–19 Dec 2026)
+   and backend/app/voice/turn_taking.py. */
+const SCALE = 3;
+const WATERFALL = [
+  { label: "Gnani returns the last words", detail: "0.83 s", from: 0, to: 0.83, kind: "speech" },
+  { label: "Wait to be sure they are done", detail: "0.8 s, at the same time", from: 0.83, to: 1.63, kind: "wait" },
+  { label: "Model writes the reply", detail: "0.84 s median", from: 0.83, to: 1.67, kind: "model" },
+  { label: "Gnani starts the audio", detail: "about 0.4 s", from: 1.67, to: 2.07, kind: "speech" },
+] as const;
 
+const pct = (seconds: number) => `${(seconds / SCALE) * 100}%`;
+
+export function ReplyWaterfall() {
   return (
-    <div
-      className={s.diagramWrap}
-      role="img"
-      aria-label="Seven interview stages running left to right from mic check to goodbye, with a dashed escape line underneath showing stop or time's up jumping straight to goodbye."
-    >
-      <div className={s.stagesRow}>
-        {stages.map((st, idx) => (
-          <div key={st.title} className={s.stageItem}>
-            <div className={s.dBox}>
-              <span className={s.dBoxTitle}>{st.title}</span>
-              {st.sub && <span className={s.dBoxSub}>{st.sub}</span>}
+    <figure className={s.figure}>
+      <div
+        className={s.waterfall}
+        role="img"
+        aria-label="Timeline of one reply: speech-to-text 0.83 seconds, then the model call of 0.84 seconds overlapping a 0.8 second wait, then about 0.4 seconds to first audio. About 2.1 seconds in total; real calls measured 1.5 to 2.5 seconds."
+      >
+        {WATERFALL.map((row) => (
+          <div className={s.wfRow} key={row.label}>
+            <p className={s.wfLabel}>{row.label} <span>{row.detail}</span></p>
+            <div className={s.wfTrack}>
+              <span className={s.wfBar} data-kind={row.kind} style={{ left: pct(row.from), width: pct(row.to - row.from) }} />
             </div>
-            {idx < stages.length - 1 && <FlowArrow />}
           </div>
         ))}
-      </div>
-
-      <div className={s.escapeTrack} aria-hidden="true">
-        <span className={s.escapeLine} />
-        <span className={s.edgeChip}>stop, or time&apos;s up → Goodbye</span>
-      </div>
-    </div>
-  );
-}
-
-export function AgentDiagram() {
-  const helpers = [
-    { title: "Warm-up", sub: "mic check and intro" },
-    { title: "Help", sub: "hints and rephrasing" },
-    { title: "Core", sub: "role questions" },
-    { title: "Strengths", sub: "unscored chat" },
-    { title: "Wrap-up", sub: "final words" },
-  ];
-
-  return (
-    <div
-      className={s.diagramWrap}
-      role="img"
-      aria-label="Interviewer agent at the top hands each turn either to plain rules or to one of five helper agents, while a separate question rewriter runs in the background."
-    >
-      <LineLegend />
-
-      <div className={s.agentGrid}>
-        <div className={s.agentMain}>
-          <div className={`${s.dBox} ${s.agentRoot}`}>
-            <span className={s.dBoxTitle}>Interviewer agent</span>
+        <div className={s.wfRow}>
+          <p className={s.wfLabel}>Measured in real calls <span>1.5 to 2.5 s</span></p>
+          <div className={s.wfTrack}>
+            <span className={s.wfRange} style={{ left: pct(1.51), width: pct(2.46 - 1.51) }} />
+            <span className={s.wfMarker} style={{ left: pct(2.07) }} />
           </div>
-
-          <FlowArrow down />
-
-          <div className={s.agentChildren}>
-            <div className={s.dBox}>
-              <span className={s.dBoxTitle}>Plain rules</span>
-              <span className={s.dBoxSub}>0 ms, no model</span>
-            </div>
-            {helpers.map((h) => (
-              <div key={h.title} className={s.dBox}>
-                <span className={s.dBoxTitle}>{h.title}</span>
-                <span className={s.dBoxSub}>{h.sub}</span>
-              </div>
+        </div>
+        <div className={s.wfRow} aria-hidden="true">
+          <span />
+          <div className={s.wfAxis}>
+            {[0, 0.5, 1, 1.5, 2, 2.5, 3].map((t) => (
+              <span key={t} style={{ left: pct(t) }}>{t === 0 ? "0 s" : `${t}`}</span>
             ))}
           </div>
         </div>
-
-        <div className={s.agentSide}>
-          <div className={`${s.dBox} ${s.dBoxDashed}`}>
-            <span className={s.dBoxTitle}>Question rewriter</span>
-            <span className={s.dBoxSub}>in the background</span>
-          </div>
-        </div>
       </div>
-    </div>
+      <figcaption className={s.caption}>
+        Built from the median of each stage, not a single recorded turn. The line marks where they add up: about 2.1 s.
+      </figcaption>
+    </figure>
   );
 }
 
-export function ReportPipelineDiagram(): ReactNode {
-  const steps = [
-    "Call ends",
-    "Saved",
-    "Worker grades",
-    "Quotes checked word for word",
-    "Recruiter decides",
-  ];
+const STAGES = [
+  { name: "Mic check", note: "Can you hear me?" },
+  { name: "Introduction", note: "not scored" },
+  { name: "Role questions", note: "same for everyone" },
+  { name: "Resume questions", note: "if there is time" },
+  { name: "Strengths", note: "not scored" },
+  { name: "Wrap-up", note: "needs 60 s left" },
+  { name: "Goodbye", note: "ends on time" },
+];
 
+export function Stages() {
   return (
-    <div
-      className={s.diagramWrap}
-      role="img"
-      aria-label="Five post-call steps from call ends to saved, worker grades, quotes checked word for word, and recruiter decides."
-    >
-      <div className={s.reportRow}>
-        {steps.map((label, idx) => (
-          <div key={label} className={s.stageItem}>
-            <div className={`${s.dBox} ${idx >= 2 && idx <= 3 ? s.dBoxDashed : ""}`}>
-              <span className={s.dBoxTitle}>{label}</span>
-            </div>
-            {idx < steps.length - 1 && <FlowArrow dashed={idx === 1 || idx === 2} />}
-          </div>
+    <figure className={s.figure}>
+      <ol className={s.stages} aria-label="Interview stages in order">
+        {STAGES.map((stage) => (
+          <li key={stage.name}>
+            <b>{stage.name}</b>
+            <span>{stage.note}</span>
+          </li>
         ))}
+      </ol>
+      <figcaption className={s.caption}>
+        If the candidate says stop, or time runs out, any stage goes straight to goodbye. One restart is allowed, and it
+        does not reset the clock.
+      </figcaption>
+    </figure>
+  );
+}
+
+const HELPERS = [
+  { name: "Warm-up", job: "mic check and introduction" },
+  { name: "Help", job: "a hint or a simpler wording" },
+  { name: "Core", job: "role questions and follow-ups" },
+  { name: "Strengths", job: "unscored talk about their work" },
+  { name: "Wrap-up", job: "last corrections, goodbye" },
+];
+
+export function AgentTree() {
+  return (
+    <figure className={s.figure}>
+      <div className={s.agent} role="img" aria-label="Each turn goes first through plain rules; if none match, exactly one of five stage helpers makes one model call.">
+        <div className={s.agentStep}>
+          <b>The candidate&rsquo;s turn</b>
+          <span>a transcript from Gnani</span>
+        </div>
+        <div className={s.agentStep}>
+          <b>Plain rules</b>
+          <span>&ldquo;repeat that&rdquo;, &ldquo;start again&rdquo;, a hello at the mic check: answered in 0 ms with no model call</span>
+        </div>
+        <div className={s.agentStep}>
+          <b>One helper for the current stage</b>
+          <ul>
+            {HELPERS.map((h) => (
+              <li key={h.name}><b>{h.name}</b> {h.job}</li>
+            ))}
+          </ul>
+        </div>
+        <div className={s.agentStep}>
+          <b>Interview rules in code</b>
+          <span>accept the suggested move, or overrule it</span>
+        </div>
       </div>
-    </div>
+    </figure>
   );
 }
