@@ -73,7 +73,7 @@ def test_repeat_says_last_question_again_until_limit(script, start):
         decision = next_move(script, progress, Proposal(action=Action.REPEAT), EARLY)
         assert decision.action is Action.REPEAT and decision.say.endswith(script.questions[0].text)
         progress = decision.progress
-    assert next_move(script, progress, Proposal(action=Action.REPEAT), EARLY).action is Action.NEXT_QUESTION
+    assert next_move(script, progress, Proposal(action=Action.REPEAT), EARLY).action is Action.REPEAT
 
 
 def test_candidate_can_end_early(script, start):

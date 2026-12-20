@@ -70,6 +70,8 @@ export interface Evidence {
 export type Rating = "mixed" | "met" | "partial" | "incorrect" | "not_assessed";
 
 export interface CriterionResult {
+  supplemental?: boolean;
+  advancedQuestions?: (Evidence & { depth: string })[];
   id: string;
   name: string;
   expectation: string;
@@ -98,6 +100,7 @@ export interface Review {
   email?: string | null;
   durationSeconds: number;
   criteria: CriterionResult[];
+  rubricCoverage?: { supported: number; partial: number; incorrect: number; unresolved: number; total: number; coveragePercent: number | null; demonstratedPercent: number | null } | null;
   transcript: Turn[];
   responsiveness?: Responsiveness | null;
 }

@@ -63,8 +63,9 @@ The second run refreshed the candidate tab, re-enabled the microphone and interr
   1025 ms at 500. It also splits answers more often: "I check the logs first and then." came back as its
   own segment, with a full stop. Each transcript event carries `latency`, the service's own processing
   time (about 350 to 430 ms), which the latency report uses.
-- `app/voice/turn_taking.py` waits 0.8 s after a segment that sounds finished and 2.0 s after one that
-  ends on a conjunction, filler or preposition. The 0.8 s mostly overlaps the model call that starts
+- `app/voice/turn_taking.py` waits 0.8 s after a short answer that sounds finished, 2.0 s after one of more
+  than 12 words (a real call cut long answers short), 2.5 s after a fragment of up to three words and 3.5 s after one that ends on a conjunction, filler
+  or preposition. The 0.8 s mostly overlaps the model call that starts
   when the transcript arrives.
 - The first real calls with 250 ms cut candidates off twice: a segment's transcript arrived after the
   candidate had already resumed speaking, so the timer fired mid-sentence. The session now counts
@@ -91,6 +92,8 @@ Gnani's Evon was used before this and was dropped for the quality of its follow-
 - Groq's free plan showed, for each of these models, 8,000 tokens a minute and a limit of 100 requests. The
   request limit refills over about a day. A refused call goes straight to the next model.
 - `reasoning_effort` is `none` for Qwen and `low` for gpt-oss.
+- `openai/gpt-oss-20b` is third in both lists. Each model has its own limit, so it answers when the first
+  two are refused. It was not part of the comparison above.
 
 ## The evaluating agent
 

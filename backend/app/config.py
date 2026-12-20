@@ -14,9 +14,9 @@ class Settings(BaseSettings):
     # Measured on 2026-12-19: 3.1-flash-lite answered in about 1 s warm; 3.5-flash-lite returned 503s.
     # Groq models, tried in order. Chosen by replaying one call through each (docs/providers.md).
     groq_api_key: str = ""
-    live_models: str = "qwen/qwen3.8-27b,openai/gpt-oss-120b"
+    live_models: str = "qwen/qwen3.8-27b,openai/gpt-oss-120b,openai/gpt-oss-20b"
     # For question writing and, after Gemini, the analysis: nobody is waiting on a call for these.
-    writer_models: str = "openai/gpt-oss-120b,qwen/qwen3.8-27b"
+    writer_models: str = "openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b"
     # Optional: the last live model, and the first for the analysis.
     google_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"

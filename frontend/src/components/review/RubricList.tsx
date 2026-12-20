@@ -28,12 +28,47 @@ export function RubricList({ review, selected, onSelect }: Props) {
           : "Final evaluation in progress. Findings from the call are provisional.")}</p>
         {review.analysisModel && <small>Evaluated by {review.analysisModel}</small>}
       </article>
+      {review.rubricCoverage && (
+        <article>
+          <h2>Common role evidence</h2>
+          <p><strong>{review.rubricCoverage.supported} demonstrated</strong> across {review.rubricCoverage.total} rubric points</p>
+          <div role="img" aria-label="Rubric evidence distribution" style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", marginBlock: 12 }}>
+            {([ ["supported", "#43856b"], ["partial", "#b78b43"], ["incorrect", "#b85c5c"], ["unresolved", "#999"] ] as const).map(([key, color]) => <span key={key} style={{ flex: review.rubricCoverage![key], background: color }} />)}
+          </div>
+          <p>{review.rubricCoverage.partial} partial · {review.rubricCoverage.incorrect} incorrect · {review.rubricCoverage.unresolved} unresolved</p>
+          <small>
+            {review.rubricCoverage.coveragePercent != null && (
+              <>{review.rubricCoverage.coveragePercent}% of points assessed. </>
+            )}
+            Résumé and optional stretch answers are excluded from new assessments.
+          </small>
+          {review.rubricCoverage.unresolved > 0 && (
+            <p><strong>Review needed.</strong> Check gaps against the transcript before deciding.
+              Missing evidence carries no negative rating.</p>
+          )}
+        </article>
+      )}
       {review.criteria.map((criterion) => (
         <article key={criterion.id}>
           <h2>{criterion.name}</h2>
-          <p className={styles.rating} data-rating={criterion.rating}>
-            {RATINGS[criterion.rating]}
-          </p>
+          {criterion.supplemental ? (
+            <>
+              <small>Résumé discussion · unscored</small>
+              {criterion.evidence.map((evidence) => (
+                <button key={evidence.turnId} className={styles.quote} onClick={() => onSelect(evidence)}>
+                  “{evidence.quote}” <time>at {formatClock(timeOf(evidence.turnId))}</time>
+                </button>
+              ))}
+            </>
+          ) : (
+            <p className={styles.rating} data-rating={criterion.rating}>
+              {RATINGS[criterion.rating]}
+            </p>
+          )}
+          {!!criterion.advancedQuestions?.length && <details>
+            <summary>Optional advanced questions (unscored)</summary>
+            {criterion.advancedQuestions.map((q) => <button key={q.turnId} className={styles.quote} onClick={() => onSelect(q)}>{q.depth.replaceAll("_", " ")} · {q.quote}</button>)}
+          </details>}
           {criterion.note && <p><strong>Check this yourself:</strong> {criterion.note}</p>}
           {criterion.points?.map((point, index) => {
             const evidence = point.evidence;

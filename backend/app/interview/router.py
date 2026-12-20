@@ -103,7 +103,7 @@ async def add_resume(token: str, interview_id: UUID, request: Request):
         await pool.execute(
             "UPDATE interviews SET questions=$2, profile=$3 WHERE id=$1 AND status='consented'",
             interview_id,
-            written + role["questions"],
+            role["questions"] + written,
             profile,
         )
     return {"added": len(written)}

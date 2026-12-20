@@ -29,7 +29,7 @@ contradict each other.
 
 
 async def evaluate(model: BaseLlm, instruction: str, transcript: str, questions: list[dict], turns: list[dict]) -> Reading:
-    accepted: dict[tuple[str, int], Finding] = {}
+    accepted: list[Finding] = []
     notes: list[Note] = []
     report: dict = {}
 
@@ -43,7 +43,7 @@ async def evaluate(model: BaseLlm, instruction: str, transcript: str, questions:
             if reason:
                 rejected.append({"question": item.question, "point": item.point, "why": reason})
             else:
-                accepted[item.question, item.point] = item
+                accepted.append(item)  # Keep contradictions for verified() to flag.
         # Nothing to correct: stop here instead of paying for a closing remark.
         tool_context.actions.skip_summarization = not rejected
         return {"rejected": rejected}
@@ -74,4 +74,4 @@ async def evaluate(model: BaseLlm, instruction: str, transcript: str, questions:
         pass
     if not report:
         raise ValueError("the agent handed in no report")
-    return Reading(model=model.model, findings=list(accepted.values()), notes=notes, **report)
+    return Reading(model=model.model, findings=accepted, notes=notes, **report)
