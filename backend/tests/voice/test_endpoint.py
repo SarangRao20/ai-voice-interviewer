@@ -31,6 +31,8 @@ class FakeRecognizer:
     async def __aexit__(self, *_):
         return None
 
+    async def commit(self) -> None: ...
+
     async def send(self, frame: bytes) -> None:
         self.frames.append(frame)
         if len(self.frames) % 2 == 0:

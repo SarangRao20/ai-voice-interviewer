@@ -15,7 +15,16 @@ import re
 # so a finished-sounding answer costs nothing extra, while a pause after a full sentence is still allowed.
 FINISHED_SECONDS = 0.8
 # A thinking pause after "and then" or "um" is normal. Replying into it would cut the candidate off.
-UNFINISHED_SECONDS = 2.0
+UNFINISHED_SECONDS = 3.5
+# Someone in the middle of a long answer pauses between sentences to think of the next one.
+LONG_ANSWER_WORDS = 12
+LONG_ANSWER_SECONDS = 2.0
+# Two or three words are more often the start of an answer ("I introduced.") than all of it, and ending
+# the turn there makes the interviewer talk over the rest.
+FRAGMENT_WORDS = 3
+FRAGMENT_SECONDS = 2.5
+# Except these, which are whole replies on their own.
+SHORT_REPLIES = frozenset("yes yeah yep no nope ok okay sure ready i am don't know haan nahi ji pata skip repeat please".split())  # noqa: SIM905
 
 # Words a sentence does not end on, in English and in the Hindi-English mix the recogniser returns.
 # Space-separated strings keep each group on one readable line.
@@ -37,4 +46,9 @@ def sounds_unfinished(text: str) -> bool:
 
 
 def wait_seconds(text: str) -> float:
-    return UNFINISHED_SECONDS if sounds_unfinished(text) else FINISHED_SECONDS
+    if sounds_unfinished(text):
+        return UNFINISHED_SECONDS
+    words = _WORDS.findall(text.casefold())
+    if len(words) <= FRAGMENT_WORDS and not SHORT_REPLIES.issuperset(words):
+        return FRAGMENT_SECONDS
+    return LONG_ANSWER_SECONDS if len(words) > LONG_ANSWER_WORDS else FINISHED_SECONDS

@@ -471,3 +471,16 @@ async def test_lost_first_transcript_recovers_silence_prompt(script, outbox, mon
     assert speaker.spoken[-1] == "Need a repeat?"
     assert all(turn.speaker != "candidate" for turn in session.turns)
     await session.close()
+
+
+async def test_let_me_finish_waits_for_done_however_long_they_pause(script, outbox):
+    session, _, _ = make(script, outbox, NEXT)
+    await session.start()
+    session.set_hold(True)
+    session.on_transcript("First I checked the logs.")
+    await asyncio.sleep(MERGE * 5)
+    assert all(turn.speaker != "candidate" for turn in session.turns)
+    session.finish_answer()
+    await outbox.wait_for("caption")
+    assert [t.text for t in session.turns if t.speaker == "candidate"] == ["First I checked the logs."]
+    await session.close()

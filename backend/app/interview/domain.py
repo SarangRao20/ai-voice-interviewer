@@ -37,6 +37,8 @@ class Script:
     profile: str = ""
     # Greet and ask for a short introduction, which is never scored, before the first question.
     warm_up: bool = True
+    # What the candidate said before this question, in short, so a follow-up can connect to it.
+    earlier: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +76,8 @@ class Proposal(BaseModel):
     # Whether the latest answer added anything that was not already on record.
     gained: bool = True
     clarify: bool = False
+    stretch: bool = False
+    depth: Literal["foundation", "application", "edge_case", "design"] = "application"
     # A few words showing the answer was heard, and the same question in simpler words.
     ack: str = ""
     rephrase: str = ""

@@ -18,7 +18,7 @@ import logging
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Protocol
 
 from app.interview import engine
@@ -49,6 +49,11 @@ def fixed_lines() -> list[str]:
     """Lines this module may speak, so their audio can be prepared before the call needs it."""
     return [*FILLERS, *(text for _, text in NUDGES)] + [engine.TAKE_YOUR_TIME, engine.INTRODUCE]
 
+# "Done": how long the recogniser gets to hand over the last words. "Let me finish": the silence that ends the
+# turn anyway, for someone who forgets to press it.
+DONE_SECONDS = 0.6
+DONE_LIMIT_SECONDS = 2.0
+HOLD_SECONDS = 15.0
 # A cough, a key press or an echo also starts the recogniser. Only speech that goes on this long, or that
 # turns out to hold words, stops the interviewer mid-sentence. The browser lowers its volume meanwhile.
 BARGE_IN_AFTER_SECONDS = 0.6
@@ -144,6 +149,9 @@ class InterviewSession:
         self._untranscribed = 0
         self._speech_started_at = 0.0
         self._stt_ms: int | None = None
+        # Set by the candidate's own controls: waiting for them to say they are done, and when they did.
+        self._hold = False
+        self._done_at: float | None = None
         self._turn_task: asyncio.Task | None = None
         self._reply_id = 0
         self._interrupted_reply = 0
@@ -215,6 +223,18 @@ class InterviewSession:
         self._speech_ends_at = min(self._speech_ends_at, self._clock())
         await self._outbox.event({"type": "interrupt", "reply_id": self._reply_id})
 
+    def set_hold(self, hold: bool) -> None:
+        """While on, a pause does not end their turn: only "Done", or a very long silence."""
+        self._hold = hold
+        if self._segments:
+            self._arm_merge_timer()
+
+    def finish_answer(self) -> None:
+        """They pressed "Done": answer as soon as the last words have arrived."""
+        self._done_at = self._clock()
+        if self._segments or self._untranscribed:
+            self._arm_merge_timer()
+
     def on_transcript(self, text: str, stt_ms: int | None = None) -> None:
         """`stt_ms` is the recogniser's own processing time for this segment, kept for the latency report."""
         self._untranscribed = max(0, self._untranscribed - 1)
@@ -281,10 +301,17 @@ class InterviewSession:
 
     def _arm_merge_timer(self) -> None:
         self._cancel_merge_timer()
-        wait = self._turn_wait(" ".join(self._segments)) if self._segments else 0
+        if self._done_at is not None:
+            wait = DONE_SECONDS
+        elif self._hold:
+            wait = HOLD_SECONDS
+        else:
+            wait = self._turn_wait(" ".join(self._segments)) if self._segments else 0
         self._merge_timer = asyncio.get_running_loop().call_later(wait, self._begin_turn)
 
     def _still_speaking(self) -> bool:
+        if self._done_at is not None and self._clock() - self._done_at >= DONE_LIMIT_SECONDS:
+            self._untranscribed = 0  # they said they are done: a sound with no words does not hold them
         if (
             self._untranscribed
             and self._clock() - self._speech_started_at >= UNTRANSCRIBED_SPEECH_LIMIT_SECONDS
@@ -308,6 +335,9 @@ class InterviewSession:
             return
         answer = " ".join(self._segments)
         self._segments.clear()
+        self._done_at = None
+        if not answer:
+            return  # "Done" with nothing said
         draft, self._draft = self._draft, None
         timing = {"heard_at": self._heard_at, "stt_ms": self._stt_ms, "begun_at": self._clock()}
         self._turn_task = asyncio.create_task(self._answer(answer, draft, timing))
@@ -343,7 +373,20 @@ class InterviewSession:
 
     async def _propose(self, turns: list[Turn]) -> Proposal:
         remaining = self._script.duration_seconds - (self._clock() - self._started_at)
-        return await self._proposer.propose(self._script, self._progress, turns, remaining)
+        script = replace(self._script, earlier=self._earlier())
+        return await self._proposer.propose(script, self._progress, turns, remaining)
+
+    def _earlier(self) -> tuple[str, ...]:
+        """The introduction and the last thing said on each recent question, cut short to spare the model's quota."""
+        current = self._question_id()
+        said = {
+            row["question"]: row["text"][:160]
+            for row in self._records
+            if row["speaker"] == "candidate" and row["question"] != current
+        }
+        answers = list(said.items())
+        kept = [a for a in answers if a[0] == "intro"] + [a for a in answers if a[0] != "intro"][-2:]
+        return tuple(text for _, text in kept)
 
     async def _decide(self, draft: asyncio.Task[Proposal] | None = None, timing: dict | None = None) -> None:
         await self._status("thinking")
@@ -356,7 +399,7 @@ class InterviewSession:
         decided_at = self._clock()
         if proposal.evaluation_pending and rows and rows[-1]["speaker"] == "candidate":
             rows[-1]["evaluationPending"] = True
-        if proposal.assessed:
+        if proposal.assessed and not self._progress.stretched:
             # A point shown earlier stays shown; a newer finding on the same point replaces it.
             found = {finding["point"]: finding for finding in self._assessments.get(question.id, [])}
             for finding in proposal.findings:
@@ -366,10 +409,11 @@ class InterviewSession:
         self._progress = decision.progress
         self._closing = decision.action is Action.END
         # Recorded as spoken: the sentence picking up their answer is what explains the question.
-        await self._record(Turn("interviewer", f"{decision.lead} {decision.say}".strip()))
-        reply = self._records[-1]
+        metadata = {}
         if decision.action is Action.PROBE:
-            reply["followUp"] = True
+            metadata = {"followUp": True, "depth": proposal.depth, "stretch": decision.progress.stretched}
+        await self._record(Turn("interviewer", f"{decision.lead} {decision.say}".strip()), **metadata)
+        reply = self._records[-1]
         if decision.action in (Action.NEXT_QUESTION, Action.PROBE):
             await self._announce_question()
         spoke_at = await self._say(
@@ -459,13 +503,14 @@ class InterviewSession:
         }
         return {**stages, "totalMs": sum(stages.values())}
 
-    async def _record(self, turn: Turn) -> None:
+    async def _record(self, turn: Turn, **metadata) -> None:
         self._records.append(
             {
                 "id": f"t{len(self._records) + 1}",
                 "at": int(self._clock() - self._started_at),
                 "question": self._question_id(),
                 **asdict(turn),
+                **metadata,
             }
         )
         await self._persist()

@@ -1,6 +1,12 @@
 import pytest
 
-from app.voice.turn_taking import FINISHED_SECONDS, UNFINISHED_SECONDS, sounds_unfinished, wait_seconds
+from app.voice.turn_taking import (
+    FINISHED_SECONDS,
+    FRAGMENT_SECONDS,
+    UNFINISHED_SECONDS,
+    sounds_unfinished,
+    wait_seconds,
+)
 
 
 @pytest.mark.parametrize(
@@ -34,3 +40,13 @@ def test_unfinished_speech_gets_time_to_continue(text):
 def test_finished_speech_is_answered_promptly(text):
     assert not sounds_unfinished(text)
     assert wait_seconds(text) == FINISHED_SECONDS
+
+
+@pytest.mark.parametrize("text", ["Redis.", "I introduced.", "Facebook."])
+def test_a_fragment_waits_for_the_rest(text):
+    assert wait_seconds(text) == FRAGMENT_SECONDS
+
+
+def test_a_long_answer_gets_longer_pauses_between_sentences():
+    long = "I chose FastAPI for the backend because most of the team already knew it well."
+    assert wait_seconds(long) > FINISHED_SECONDS

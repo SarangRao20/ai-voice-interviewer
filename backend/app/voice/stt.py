@@ -1,18 +1,27 @@
 """Gnani realtime speech-to-text over WebSocket (docs: https://docs.gnani.ai/api/STT/stt-websocket.md)."""
 
 import json
+import logging
+import time
 from collections.abc import AsyncIterator
 from typing import Self
 
 from websockets.asyncio.client import ClientConnection
+from websockets.exceptions import ConnectionClosed
 
 from app.voice.connection import open_socket
+
+log = logging.getLogger(__name__)
 
 URL = "wss://api.vachana.ai/stt/v3/stream"
 SAMPLE_RATE = 16_000
 # The service accepts exactly 512 samples of 16-bit mono PCM per frame: 32 ms of audio.
 FRAME_BYTES = 1024
 FRAME_SECONDS = FRAME_BYTES / 2 / SAMPLE_RATE
+# The service closes a session at 15 minutes, and after 60 s without speech. An interview can run longer,
+# so an old session is replaced just after a transcript, and one the service closes is opened again.
+RENEW_AFTER_SECONDS = 13 * 60
+CLOSED = "Session closed"
 
 
 class GnaniStt:
@@ -28,6 +37,7 @@ class GnaniStt:
             "x-min-silence-ms": str(min_silence_ms),
         }
         self._socket: ClientConnection | None = None
+        self._opened_at = 0.0
 
     def expect(self, terms: list[str]) -> None:
         """Set before connecting."""
@@ -43,6 +53,7 @@ class GnaniStt:
             # A cancelled handshake never enters the context manager.
             await self._socket.close()
             raise
+        self._opened_at = time.monotonic()
         return self
 
     async def __aexit__(self, *_: object) -> None:
@@ -52,15 +63,34 @@ class GnaniStt:
     async def send(self, frame: bytes) -> None:
         if len(frame) != FRAME_BYTES:
             raise ValueError(f"frames must be {FRAME_BYTES} bytes, got {len(frame)}")
-        await self._socket.send(frame)
+        await self._send(frame)
 
     async def commit(self) -> None:
         """End the open utterance now instead of waiting for silence."""
-        await self._socket.send(json.dumps({"type": "commit"}))
+        await self._send(json.dumps({"type": "commit"}))
+
+    async def _send(self, message: bytes | str) -> None:
+        try:
+            await self._socket.send(message)
+        except ConnectionClosed:
+            pass  # audio sent while the session is being replaced is lost; `events` notices a real failure
 
     async def events(self) -> AsyncIterator[dict]:
-        async for message in self._socket:
-            event = json.loads(message)
-            if event.get("type") == "error":
-                raise ConnectionError(f"speech-to-text error: {event.get('message')}")
-            yield event
+        while True:
+            closed = False
+            async for message in self._socket:
+                event = json.loads(message)
+                if event.get("type") == "error":
+                    if CLOSED not in str(event.get("message")):
+                        raise ConnectionError(f"speech-to-text error: {event.get('message')}")
+                    closed = True
+                    break
+                yield event
+                if event.get("type") == "transcript" and time.monotonic() - self._opened_at > RENEW_AFTER_SECONDS:
+                    closed = True
+                    break
+            if not closed:
+                return
+            log.info("renewing the speech-to-text session")
+            await self._socket.close()
+            await self.__aenter__()

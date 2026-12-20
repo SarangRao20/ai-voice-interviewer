@@ -4,7 +4,7 @@ import re
 
 from app.interview.domain import Script
 
-COMMON = ["API", "cache", "caching", "Redis", "Postgres", "PostgreSQL", "MongoDB", "SQL", "index", "query", "schema", "latency", "throughput", "JWT", "OAuth", "Kafka", "queue", "webhook", "WebSocket", "Docker", "Kubernetes", "deployment", "rollback", "microservice", "FastAPI", "Python", "TypeScript", "React", "Next.js", "Node.js", "endpoint", "idempotency", "transaction", "replication"]
+COMMON = ["API", "cache", "caching", "Redis", "Postgres", "PostgreSQL", "MongoDB", "SQL", "index", "query", "schema", "latency", "throughput", "JWT", "OAuth", "Kafka", "queue", "webhook", "WebSocket", "Docker", "Kubernetes", "deployment", "rollback", "microservice", "FastAPI", "Python", "TypeScript", "React", "Next.js", "Node.js", "endpoint", "idempotency", "transaction", "replication", "RBAC", "query plan", "EXPLAIN ANALYZE", "embeddings", "reranking", "RAG"]
 # The service takes 200. Fewer leaves less room for a word to be written where it was not said.
 LIMIT = 80
 # Names and acronyms: a capital after the first letter, or a digit or dot inside the word.

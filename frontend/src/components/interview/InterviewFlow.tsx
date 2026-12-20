@@ -133,6 +133,7 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
           call.current?.setMuted(value);
         }}
         onEnd={end}
+        onSignal={(message) => call.current?.signal(message)}
       />
     );
   }

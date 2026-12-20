@@ -267,6 +267,17 @@
   color: #fff;
 }
 
+.controls .pill {
+  width: auto;
+  padding: 0 1.1rem;
+  border-radius: 2rem;
+  white-space: nowrap;
+}
+
+.controls .pill:disabled {
+  opacity: 0.5;
+}
+
 .controls .leave {
   width: 4.5rem;
   border-radius: 2rem;
@@ -318,6 +329,7 @@
 
   .controls {
     grid-column: 1;
+    flex-wrap: wrap;
   }
 
   .bar > button {
