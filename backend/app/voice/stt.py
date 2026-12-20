@@ -1,5 +1,6 @@
 """Gnani realtime speech-to-text over WebSocket (docs: https://docs.gnani.ai/api/STT/stt-websocket.md)."""
 
+import asyncio
 import json
 import logging
 import time
@@ -7,7 +8,6 @@ from collections.abc import AsyncIterator
 from typing import Self
 
 from websockets.asyncio.client import ClientConnection
-from websockets.exceptions import ConnectionClosed
 
 from app.voice.connection import open_socket
 
@@ -38,6 +38,7 @@ class GnaniStt:
         }
         self._socket: ClientConnection | None = None
         self._opened_at = 0.0
+        self._send_lock = asyncio.Lock()
 
     def expect(self, terms: list[str]) -> None:
         """Set before connecting."""
@@ -70,10 +71,8 @@ class GnaniStt:
         await self._send(json.dumps({"type": "commit"}))
 
     async def _send(self, message: bytes | str) -> None:
-        try:
+        async with self._send_lock:
             await self._socket.send(message)
-        except ConnectionClosed:
-            pass  # audio sent while the session is being replaced is lost; `events` notices a real failure
 
     async def events(self) -> AsyncIterator[dict]:
         while True:
@@ -92,5 +91,7 @@ class GnaniStt:
             if not closed:
                 return
             log.info("renewing the speech-to-text session")
-            await self._socket.close()
-            await self.__aenter__()
+            # Backpressure the microphone reader until the new socket acknowledges the handshake.
+            async with self._send_lock:
+                await self._socket.close()
+                await self.__aenter__()

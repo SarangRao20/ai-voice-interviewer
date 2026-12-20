@@ -44,12 +44,13 @@ export function InterviewRoom(props: Props) {
 
   // Enter is "Done". On a focused button it keeps its usual meaning.
   useEffect(() => {
+    if (status !== "listening") return;
     function onKey(event: KeyboardEvent) {
       if (event.key === "Enter" && !event.repeat && !(event.target instanceof HTMLButtonElement)) onSignal("done");
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onSignal]);
+  }, [onSignal, status]);
   const total = Number(progress.split(" of ")[1] ?? 0);
   const current = Number(progress.match(/\d+/)?.[0] ?? 0);
 

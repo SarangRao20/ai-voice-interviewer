@@ -5,7 +5,7 @@ from html import escape
 
 from app.interview.assessment import expectation_points
 from app.interview.domain import Progress, Script, Turn
-from app.interview.engine import MAX_PROBES_PER_QUESTION
+from app.interview.engine import can_probe
 
 INSTRUCTION = """\
 You are a friendly senior engineer interviewing someone face to face. Read the LAST candidate turn and reply
@@ -47,6 +47,8 @@ curious, never like a checklist. The candidate should see at once why you are as
 basis: exact words from the latest answer that justify the probe; empty if no probe.
 ack: normally empty. Only use a brief neutral transition when necessary; never summarize or praise the answer.
 probe: ONE short spoken question, at most 20 words, targeting missing evidence.
+- If Probe available is no, leave probe empty. If Stretch available is no, only seek missing baseline evidence.
+- When useful, connect a probe to a specific earlier example without repeating a question already answered.
 - If baseline evidence is sufficient, normally leave probe empty. Optionally set stretch=true and ask one harder application or failure scenario when it reveals meaningful depth and time permits. Never repeat a stretch.
 - Set depth to foundation for a simpler conceptual probe, application for implementation, edge_case for a failure scenario, design for a system trade-off. These labels describe the question, not the candidate. Never jump to design merely because the candidate sounds confident.
 - A failed stretch does not erase demonstrated baseline knowledge. If struggling, simplify the scope without giving the answer. Keep the common question and rubric unchanged.
@@ -89,7 +91,8 @@ def render_context(
             *_numbered(transcript),
         ])
     question = script.questions[progress.question_index]
-    probe_left = progress.probes_used < MAX_PROBES_PER_QUESTION
+    probe_left = can_probe(script, progress, remaining_seconds)
+    stretch_left = can_probe(script, progress, remaining_seconds, stretch=True)
     lines = [
         f"Role: {script.role}",
         f"Question: {question.text}",
@@ -103,6 +106,7 @@ def render_context(
         f"Assessment scope: {'supplemental resume evidence' if question.section else 'common role criterion'}",
         f"Probes used: {progress.probes_used}; consecutive dry answers: {progress.dry_answers}",
         f"Probe available: {'yes' if probe_left else 'no'}",
+        f"Stretch available: {'yes' if stretch_left else 'no'}",
         f"Time left: {int(remaining_seconds)} seconds",
         f"Optional stretch already asked: {progress.stretched}",
         f"Common questions remaining: {sum(not q.section for q in script.questions[progress.question_index + 1:])}",

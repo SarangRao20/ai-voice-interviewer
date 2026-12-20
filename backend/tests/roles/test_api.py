@@ -44,3 +44,17 @@ def test_interview_starts_only_with_consent(recruiter, client):
 
 def test_unknown_link_is_404(client):
     assert client.get("/api/public/roles/nope").status_code == 404
+
+
+def test_interview_length_applies_to_drafting_and_candidate_link(recruiter, client, monkeypatch):
+    async def draft(title, description, minutes):
+        assert minutes == 60
+        return ROLE["questions"]
+
+    monkeypatch.setattr("app.roles.draft.write_questions", draft)
+    role = ROLE | {"duration_minutes": 60}
+    assert recruiter.post("/api/roles/questions", json=role).status_code == 200
+    token = recruiter.post("/api/roles", json=role).json()["token"]
+    assert client.get(f"/api/public/roles/{token}").json()["duration_minutes"] == 60
+    for endpoint in ("/api/roles", "/api/roles/questions"):
+        assert recruiter.post(endpoint, json=role | {"duration_minutes": 61}).status_code == 422

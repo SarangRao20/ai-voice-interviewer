@@ -6,6 +6,7 @@ import { postJson } from "@/lib/api";
 import type { QuestionDraft } from "@/lib/types";
 import styles from "./recruiter.module.css";
 
+const DURATIONS = [10, 15, 30, 45, 60];
 const MAX_QUESTIONS = 8;
 const EMPTY: QuestionDraft = { criterion: "", text: "", expectation: "" };
 
@@ -13,7 +14,10 @@ export function NewRoleForm() {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [minutes, setMinutes] = useState(15);
+  const [duration, setDuration] = useState("15");
+  const [customMinutes, setCustomMinutes] = useState("20");
+  const minutes = Number(duration === "custom" ? customMinutes : duration);
+  const validMinutes = Number.isInteger(minutes) && minutes >= 5 && minutes <= 60;
   const [questions, setQuestions] = useState<QuestionDraft[]>([EMPTY]);
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState("");
@@ -63,17 +67,29 @@ export function NewRoleForm() {
           <input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={120} />
         </label>
         <label>
-          Length in minutes
+          Interview length
+          <select value={duration} onChange={(event) => setDuration(event.target.value)} disabled={writing}>
+            {DURATIONS.map((value) => (
+              <option key={value} value={value}>{value} min</option>
+            ))}
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+      </div>
+      {duration === "custom" && (
+        <label>
+          Length in minutes (5–60)
           <input
             type="number"
             min={5}
-            max={30}
-            value={minutes}
-            onChange={(event) => setMinutes(Number(event.target.value))}
+            max={60}
+            value={customMinutes}
+            onChange={(event) => setCustomMinutes(event.target.value)}
+            disabled={writing}
             required
           />
         </label>
-      </div>
+      )}
 
       <label>
         Job description (optional)
@@ -85,7 +101,7 @@ export function NewRoleForm() {
           placeholder="Paste what this person will work on and the skills that matter."
         />
       </label>
-      <button type="button" onClick={write} disabled={!title.trim() || writing}>
+      <button type="button" onClick={write} disabled={!title.trim() || !validMinutes || writing}>
         {writing ? "Writing questions…" : "Write questions for this role"}
       </button>
 

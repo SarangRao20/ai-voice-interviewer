@@ -157,8 +157,8 @@ async def _forward_microphone(socket: WebSocket, recognizer, session: InterviewS
         if message.get("text") == "end":
             raise EndInterview()
         if message.get("text") == "done":
-            await recognizer.commit()
             session.finish_answer()
+            await recognizer.commit()
             continue
         if message.get("text") in ("hold:on", "hold:off"):
             session.set_hold(message["text"] == "hold:on")
