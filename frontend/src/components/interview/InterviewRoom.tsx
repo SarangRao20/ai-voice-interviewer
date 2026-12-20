@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Camera, CameraOff, Captions, HangUp, Mic, MicOff } from "@/components/workspace/Icons";
 import { ThemeToggle } from "@/components/workspace/ThemeToggle";
 import type { useCamera } from "@/hooks/useCamera";
@@ -32,12 +32,24 @@ interface Props {
   muted: boolean;
   onMute: (muted: boolean) => void;
   onEnd: () => void;
+  onSignal: (message: "done" | "hold:on" | "hold:off") => void;
 }
 
 export function InterviewRoom(props: Props) {
   const { role, candidate, camera, status, question, progress, caption, muted } = props;
   const remaining = useCountdown(props.seconds);
   const [captions, setCaptions] = useState(true);
+  const [hold, setHold] = useState(false);
+  const { onSignal } = props;
+
+  // Enter is "Done". On a focused button it keeps its usual meaning.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Enter" && !event.repeat && !(event.target instanceof HTMLButtonElement)) onSignal("done");
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onSignal]);
   const total = Number(progress.split(" of ")[1] ?? 0);
   const current = Number(progress.match(/\d+/)?.[0] ?? 0);
 
@@ -95,6 +107,15 @@ export function InterviewRoom(props: Props) {
           </button>
           <button aria-pressed={captions} onClick={() => setCaptions(!captions)} aria-label="Captions" title="Captions">
             <Captions />
+          </button>
+          <button className={styles.pill} aria-pressed={hold} title="The interviewer waits until you press Done" onClick={() => {
+            onSignal(hold ? "hold:off" : "hold:on");
+            setHold(!hold);
+          }}>
+            Let me finish
+          </button>
+          <button className={styles.pill} disabled={status !== "listening"} title="I have finished answering (Enter)" onClick={() => onSignal("done")}>
+            Done
           </button>
           <button className={styles.leave} disabled={status === "ending"} onClick={props.onEnd} aria-label="End interview" title="End interview">
             <HangUp />

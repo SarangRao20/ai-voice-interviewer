@@ -204,6 +204,10 @@ export function openInterviewCall(
     setMuted(value: boolean) {
       muted = value;
     },
+    /** The candidate's own say over when their turn ends. */
+    signal(message: "done" | "hold:on" | "hold:off") {
+      if (socket.readyState === WebSocket.OPEN) socket.send(message);
+    },
     end() {
       if (socket.readyState !== WebSocket.OPEN) return finish("You left before the call connected.");
       status = "ending";

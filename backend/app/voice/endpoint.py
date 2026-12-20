@@ -107,7 +107,7 @@ async def interview_socket(socket: WebSocket, interview_id: UUID) -> None:
                 {"type": "clock", "seconds": max(0, int(deadline - asyncio.get_running_loop().time()))}
             )
             async with asyncio.TaskGroup() as tasks:
-                tasks.create_task(_forward_microphone(socket, recognizer))
+                tasks.create_task(_forward_microphone(socket, recognizer, session))
                 tasks.create_task(_forward_recognition(recognizer, session))
                 tasks.create_task(session.start())
                 tasks.create_task(_enforce_deadline(deadline - asyncio.get_running_loop().time()))
@@ -147,7 +147,7 @@ async def _enforce_deadline(seconds: float) -> None:
     raise EndInterview()
 
 
-async def _forward_microphone(socket: WebSocket, recognizer) -> None:
+async def _forward_microphone(socket: WebSocket, recognizer, session: InterviewSession) -> None:
     """Passes microphone audio to the recogniser in the exact frame size it requires."""
     pending = bytearray()
     while True:
@@ -156,6 +156,13 @@ async def _forward_microphone(socket: WebSocket, recognizer) -> None:
             raise WebSocketDisconnect(message["code"])
         if message.get("text") == "end":
             raise EndInterview()
+        if message.get("text") == "done":
+            await recognizer.commit()
+            session.finish_answer()
+            continue
+        if message.get("text") in ("hold:on", "hold:off"):
+            session.set_hold(message["text"] == "hold:on")
+            continue
         if message.get("bytes") is None:
             await socket.close(code=1003)
             raise WebSocketDisconnect(1003)
