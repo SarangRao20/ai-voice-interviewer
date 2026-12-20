@@ -6,7 +6,9 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.auth.dependencies import CurrentUser
+from app.interview.engine import INTRODUCTION
 from app.interview.followup import thank_candidate
+from app.interview.router_rules import GREETING, ONLY_HEARING, RESTART_REQUEST
 from app.interview.scoring import summarize
 from app.roles.schemas import text
 
@@ -77,6 +79,42 @@ def criterion(question, findings, turns, final=True, failed=False, gaps=None):
         "reasoning": reason,
         "evidence": evidence,
     }
+
+
+_INTRO_PROMPTS = (INTRODUCTION.casefold(), "to start, what was your part in ")
+
+
+def _asked_intro(previous: dict | None) -> bool:
+    if not previous or previous.get("speaker") != "interviewer":
+        return False
+    said = previous.get("text", "").casefold()
+    return any(prompt in said for prompt in _INTRO_PROMPTS)
+
+
+def _is_intro_control_turn(text: str) -> bool:
+    cleaned = text.strip()
+    return bool(GREETING.fullmatch(cleaned) or ONLY_HEARING.fullmatch(cleaned) or RESTART_REQUEST.search(cleaned))
+
+
+def _strengths_highlights(turns: list[dict]) -> list[dict]:
+    """Unscored explore turns and real intro answers (excludes mic-check, restart, and hearing lines)."""
+    highlights = []
+    previous_interviewer: dict | None = None
+    for turn in turns:
+        if turn.get("speaker") == "interviewer":
+            previous_interviewer = turn
+            continue
+        if turn.get("speaker") != "candidate":
+            continue
+        question = turn.get("question", "")
+        content = turn.get("text", "")
+        if len(content.split()) < 6:
+            continue
+        if question.startswith("x"):
+            highlights.append({"source": "explore", "turnId": turn["id"], "quote": content})
+        elif question == "intro" and _asked_intro(previous_interviewer) and not _is_intro_control_turn(content):
+            highlights.append({"source": "intro", "turnId": turn["id"], "quote": content})
+    return highlights[:6]
 
 
 def responsiveness(turns: list[dict]) -> dict | None:
@@ -190,17 +228,7 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
     )
     evaluator_summary = " ".join(str((read or {}).get("summary") or "").split())
     # Unscored candidate strengths/background quotes kept strictly separate from common rubric scoring.
-    strengths_highlights = [
-        {
-            "source": "explore" if t["question"].startswith("x") else "intro",
-            "turnId": t["id"],
-            "quote": t["text"],
-        }
-        for t in turns
-        if t["speaker"] == "candidate"
-        and (t["question"] == "intro" or t["question"].startswith("x"))
-        and len(t["text"].split()) >= 6
-    ][:6]
+    strengths_highlights = _strengths_highlights(turns)
     return {
         "id": interview_id,
         "role": row["title"],

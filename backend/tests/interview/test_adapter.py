@@ -42,6 +42,18 @@ def test_validate_adaptation_rejects_leaks_and_familiarity_questions():
     assert validate_adaptation(q.text, q.expectation, "Aapne kaise design kiya?") is not None
 
 
+def test_validate_adaptation_matches_word_stems_and_prefixes():
+    q = _questions()[1]
+    # "cache" leaks "caching" from expectation.
+    reason = validate_adaptation(q.text, q.expectation, "How would you cache chat session IDs so reads scale?")
+    assert reason is not None
+    assert "cache" in reason
+
+    # "short" is already present in original "shortener", so it is not a leak.
+    adapted = "Your app gives each chat session a short ID. How would you create those IDs, and keep lookups fast?"
+    assert validate_adaptation(q.text, q.expectation, adapted) is None
+
+
 def test_adapt_questions_uses_valid_entries_and_drops_leaks():
     qs = _questions()[1:]
     fake = FakeAdapterLlm(payload={

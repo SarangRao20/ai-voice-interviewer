@@ -64,6 +64,7 @@ def test_read_review_returns_evaluator_summary_and_strengths_card():
         "decision": None,
         "checkpoint": {
             "turns": [
+                {"id": "t0", "at": 10, "question": "intro", "speaker": "interviewer", "text": "Great. Could you tell me a little about yourself?"},
                 {"id": "t1", "at": 30, "question": "intro", "speaker": "candidate", "text": "I am building agentic AI tools for college research."},
                 {"id": "t2", "at": 60, "question": "q1", "speaker": "interviewer", "text": "Imagine an admin role is revoked.", "hint": True},
                 {"id": "t3", "at": 90, "question": "q1", "speaker": "candidate", "text": "We look up the role in the database."},
@@ -90,3 +91,40 @@ def test_read_review_returns_evaluator_summary_and_strengths_card():
     assert result["criteria"][0]["hintUsed"] is True
     assert len(result["strengthsHighlights"]) == 2
     assert {item["source"] for item in result["strengthsHighlights"]} == {"intro", "explore"}
+
+
+def test_strengths_highlights_excludes_mic_check_restart_and_late_hearing():
+    from app.interview.review import _strengths_highlights
+
+    turns = [
+        {"id": "i0", "question": "intro", "speaker": "interviewer", "text": "Hi Jainam. Can you hear me clearly?"},
+        {"id": "c0", "question": "intro", "speaker": "candidate", "text": "Hello."},
+        {"id": "i1", "question": "intro", "speaker": "interviewer", "text": "Sure, take your time."},
+        {"id": "c1", "question": "intro", "speaker": "candidate", "text": "Can you just start with the interview again?"},
+        {"id": "i2", "question": "intro", "speaker": "interviewer", "text": "Sure. Can you hear me clearly?"},
+        {"id": "c2", "question": "intro", "speaker": "candidate", "text": "Yes, I can."},
+        {"id": "i3", "question": "intro", "speaker": "interviewer", "text": "Take your time. Could you tell me a little about yourself?"},
+        {"id": "c3", "question": "intro", "speaker": "candidate", "text": "Yes, I can hear you clearly."},
+        {"id": "i4", "question": "intro", "speaker": "interviewer", "text": "Take your time. Could you tell me a little about yourself?"},
+        {
+            "id": "c4",
+            "question": "intro",
+            "speaker": "candidate",
+            "text": "I am Jainam from ADS branch and I am learning about agentic AI and building projects near agents.",
+        },
+        {"id": "i5", "question": "intro", "speaker": "interviewer", "text": "To start, what was your part in the RAG chatbot?"},
+        {
+            "id": "c5",
+            "question": "intro",
+            "speaker": "candidate",
+            "text": "I built the retrieval pipeline and integrated the evaluation harness for our team.",
+        },
+    ]
+
+    highlights = _strengths_highlights(turns)
+    quotes = [item["quote"] for item in highlights]
+    assert "Can you just start with the interview again?" not in quotes
+    assert "Yes, I can hear you clearly." not in quotes
+    assert any("learning about agentic AI" in q for q in quotes)
+    assert any("retrieval pipeline" in q for q in quotes)
+    assert all(item["source"] == "intro" for item in highlights)

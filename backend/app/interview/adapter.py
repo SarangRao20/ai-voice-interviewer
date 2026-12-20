@@ -69,8 +69,32 @@ Return JSON matching {"questions":[{"id":"...","text":"..."}]}.
 """
 
 
+_SUFFIXES = ("ing", "ed", "es", "er", "s")
+
+
 def _content_words(text: str) -> set[str]:
     return {word for word in _WORD_RE.findall(text.casefold()) if len(word) > 2 and word not in _COMMON_RUBRIC_WORDS}
+
+
+def _stem(word: str) -> str:
+    for suffix in _SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            return word[: -len(suffix)]
+    return word
+
+
+def _words_match(first: str, second: str) -> bool:
+    """Compare words by stem and 4+ char prefix so inflections like cache/caching match."""
+    if first == second:
+        return True
+    first_stem, second_stem = _stem(first), _stem(second)
+    if first_stem == second_stem:
+        return True
+    for a, b in ((first, second), (first_stem, second_stem)):
+        short, long = (a, b) if len(a) <= len(b) else (b, a)
+        if len(short) >= 4 and long.startswith(short):
+            return True
+    return False
 
 
 def validate_adaptation(original: str, expectation: str, adapted: str) -> str | None:
@@ -86,11 +110,17 @@ def validate_adaptation(original: str, expectation: str, adapted: str) -> str | 
         return "must contain exactly one question mark at the end"
     if _FAMILIARITY.search(cleaned):
         return "familiarity question"
-    leaked_pool = _content_words(expectation) - _content_words(original)
-    adapted_words = _content_words(cleaned)
-    leaked = leaked_pool & adapted_words
+    original_words = _content_words(original)
+    leaked_pool = {
+        word for word in _content_words(expectation)
+        if not any(_words_match(word, orig) for orig in original_words)
+    }
+    leaked = sorted(
+        word for word in _content_words(cleaned)
+        if any(_words_match(word, expected) for expected in leaked_pool)
+    )
     if leaked:
-        return f"leaked expected terms: {', '.join(sorted(leaked))}"
+        return f"leaked expected terms: {', '.join(leaked)}"
     return None
 
 
