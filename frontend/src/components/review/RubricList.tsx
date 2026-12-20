@@ -1,15 +1,53 @@
-import type { Evidence, Rating, Review } from "@/lib/types";
+import type { ReactNode } from "react";
+import type { CriterionResult, Evidence, Rating, Review } from "@/lib/types";
 import { formatClock } from "@/lib/time";
 import { Responsiveness } from "./Responsiveness";
 import styles from "./review.module.css";
 
+/* What the recruiter reads first is the answer to "what did this person show?". Words here are the
+   recruiter's, not the grader's: "shown" rather than "supported", "not shown" rather than "unresolved". */
+
 const RATINGS: Record<Rating, string> = {
-  mixed: "Mixed evidence",
-  met: "Met",
+  met: "All points shown",
+  partial: "Some points shown",
+  mixed: "Includes an incorrect claim",
   incorrect: "Incorrect claim",
-  partial: "Partly met",
-  not_assessed: "Not assessed",
+  not_assessed: "Nothing shown yet",
 };
+
+type PointKind = "shown" | "partly" | "incorrect" | "missing" | "waiting";
+
+const POINT_LABELS: Record<PointKind, string> = {
+  shown: "Shown",
+  partly: "Partly",
+  incorrect: "Incorrect",
+  missing: "Not shown",
+  waiting: "Waiting",
+};
+
+/** The backend sends either a grade or, for points without one, a sentence saying why. */
+function readPoint(result: string, reason: string): { kind: PointKind; reason: string } {
+  switch (result.toLowerCase()) {
+    case "supported":
+      return { kind: "shown", reason };
+    case "partial":
+      return { kind: "partly", reason };
+    case "incorrect":
+      return { kind: "incorrect", reason };
+    case "unresolved":
+      return { kind: "missing", reason };
+    case "no verified evidence":
+      return { kind: "missing", reason: reason || "The answers did not cover this." };
+    case "question not reached":
+      return { kind: "missing", reason: "The interview ended before this question." };
+    case "no answer recorded":
+      return { kind: "missing", reason: "The candidate did not answer this question." };
+    default:
+      return { kind: "waiting", reason: reason || "Grading has not finished for this point." };
+  }
+}
+
+type QuoteRenderer = (evidence: Evidence) => ReactNode;
 
 interface Props {
   review: Review;
@@ -20,118 +58,164 @@ interface Props {
 export function RubricList({ review, selected, onSelect }: Props) {
   const timeOf = (turnId: string) => review.transcript.find((turn) => turn.id === turnId)?.at ?? 0;
 
+  const quote: QuoteRenderer = (evidence) => (
+    <button
+      key={evidence.turnId + evidence.quote}
+      className={styles.quote}
+      aria-pressed={selected?.turnId === evidence.turnId && selected?.quote === evidence.quote}
+      onClick={() => onSelect(evidence)}
+    >
+      &ldquo;{evidence.quote}&rdquo;
+      <span className={styles.quoteTime}>{formatClock(timeOf(evidence.turnId))}</span>
+    </button>
+  );
+
+  const scored = review.criteria.filter((criterion) => !criterion.supplemental);
+  const resume = review.criteria.filter((criterion) => criterion.supplemental);
+
   return (
-    <section className={styles.rubric} aria-label="Analysis">
-      <article>
-        <p>{review.summary ?? (review.reportStatus === "failed"
-          ? "Final evaluation failed after retries. Findings from the call are provisional."
-          : "Final evaluation in progress. Findings from the call are provisional.")}</p>
-        {review.analysisModel && <small>Evaluated by {review.analysisModel}</small>}
-      </article>
-      {review.rubricCoverage && (
-        <article>
-          <h2>Common role evidence</h2>
-          <p><strong>{review.rubricCoverage.supported} demonstrated</strong> across {review.rubricCoverage.total} rubric points</p>
-          <div role="img" aria-label="Rubric evidence distribution" style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", marginBlock: 12 }}>
-            {([ ["supported", "#43856b"], ["partial", "#b78b43"], ["incorrect", "#b85c5c"], ["unresolved", "#999"] ] as const).map(([key, color]) => <span key={key} style={{ flex: review.rubricCoverage![key], background: color }} />)}
+    <section className={styles.rubric} aria-label="Evaluation">
+      <Overview review={review} />
+
+      {scored.map((criterion) => (
+        <Criterion key={criterion.id} criterion={criterion} quote={quote} />
+      ))}
+
+      {resume.map((criterion) => (
+        <article key={criterion.id} className={styles.block}>
+          <div className={styles.blockHead}>
+            <h2>{criterion.name}</h2>
+            <span className={styles.unscored}>Not scored</span>
           </div>
-          <p>{review.rubricCoverage.partial} partial · {review.rubricCoverage.incorrect} incorrect · {review.rubricCoverage.unresolved} unresolved</p>
-          <small>
-            {review.rubricCoverage.coveragePercent != null && (
-              <>{review.rubricCoverage.coveragePercent}% of points assessed. </>
-            )}
-            Résumé and optional stretch answers are excluded from new assessments.
-          </small>
-          {review.rubricCoverage.unresolved > 0 && (
-            <p><strong>Review needed.</strong> Check gaps against the transcript before deciding.
-              Missing evidence carries no negative rating.</p>
-          )}
-        </article>
-      )}
-      {review.criteria.map((criterion) => (
-        <article key={criterion.id}>
-          <h2>{criterion.name}</h2>
-          {criterion.askedAs && (
-            <p><small>Asked as: {criterion.askedAs}</small></p>
-          )}
-          {criterion.supplemental ? (
-            <>
-              <small>Résumé discussion · unscored</small>
-              {criterion.evidence.map((evidence) => (
-                <button key={evidence.turnId} className={styles.quote} onClick={() => onSelect(evidence)}>
-                  “{evidence.quote}” <time>at {formatClock(timeOf(evidence.turnId))}</time>
-                </button>
-              ))}
-            </>
-          ) : (
-            <p className={styles.rating} data-rating={criterion.rating}>
-              {RATINGS[criterion.rating]}
-            </p>
-          )}
-          {(criterion.hintUsed || criterion.reframed || criterion.skipped) && (
-            <p>
-              <small>
-                {[
-                  criterion.hintUsed ? "Hint given" : "",
-                  criterion.reframed ? "Reframed for background" : "",
-                  criterion.skipped ? "Skipped" : "",
-                ].filter(Boolean).join(" · ")}
-              </small>
-            </p>
-          )}
-          {!!criterion.advancedQuestions?.length && <details>
-            <summary>Optional advanced questions (unscored)</summary>
-            {criterion.advancedQuestions.map((q) => <button key={q.turnId} className={styles.quote} onClick={() => onSelect(q)}>{q.depth.replaceAll("_", " ")} · {q.quote}</button>)}
-          </details>}
-          {criterion.note && <p><strong>Check this yourself:</strong> {criterion.note}</p>}
-          {criterion.points?.map((point, index) => {
-            const evidence = point.evidence;
-            return (
-              <div key={index}>
-                <p><strong>{point.label}</strong> · {point.result}</p>
-                {point.reason && <p>{point.reason}</p>}
-                {evidence && <button className={styles.quote} aria-pressed={selected === evidence}
-                  onClick={() => onSelect(evidence)}>
-                  “{evidence.quote}” <time>at {formatClock(timeOf(evidence.turnId))}</time>
-                </button>}
-              </div>
-            );
-          })}
-          {!criterion.points && <p>{criterion.reasoning}</p>}
-          {!criterion.points && criterion.evidence.map((evidence) => (
-            <button
-              key={evidence.turnId + evidence.quote}
-              className={styles.quote}
-              aria-pressed={selected === evidence}
-              onClick={() => onSelect(evidence)}
-            >
-              “{evidence.quote}” <time>at {formatClock(timeOf(evidence.turnId))}</time>
-            </button>
-          ))}
+          {criterion.askedAs && <p className={styles.asked}>&ldquo;{criterion.askedAs}&rdquo;</p>}
+          <div className={styles.quotes}>
+            {criterion.evidence.map(quote)}
+          </div>
         </article>
       ))}
+
       {!!review.strengthsHighlights?.length && (
-        <article>
-          <h2>Strengths &amp; explored topics</h2>
-          <small>Unscored background context, kept separate from the common rubric.</small>
-          {review.strengthsHighlights.map((item) => (
-            <button
-              key={item.turnId}
-              className={styles.quote}
-              aria-pressed={selected?.turnId === item.turnId && selected?.quote === item.quote}
-              onClick={() => onSelect({ turnId: item.turnId, quote: item.quote })}
-            >
-              “{item.quote}” <time>at {formatClock(timeOf(item.turnId))}</time>
-            </button>
-          ))}
+        <article className={styles.block}>
+          <div className={styles.blockHead}>
+            <h2>In their own words</h2>
+            <span className={styles.unscored}>Not scored</span>
+          </div>
+          <p className={styles.muted}>What they said about themselves and the work they chose to talk about.</p>
+          <div className={styles.quotes}>
+            {review.strengthsHighlights.map((item) => quote({ turnId: item.turnId, quote: item.quote }))}
+          </div>
         </article>
       )}
+
       {review.responsiveness && (
-        <details>
+        <details className={styles.more}>
           <summary>How quickly the interviewer replied</summary>
           <Responsiveness summary={review.responsiveness} />
         </details>
       )}
     </section>
+  );
+}
+
+function Overview({ review }: { review: Review }) {
+  const coverage = review.rubricCoverage;
+  const status =
+    review.reportStatus === "failed"
+      ? "Grading failed after 3 tries. The points below are from the live call only, so read the transcript."
+      : "Grading is still running. This page refreshes on its own.";
+
+  return (
+    <article className={styles.overview}>
+      <p className={styles.summary}>{review.summary ?? status}</p>
+
+      {coverage && coverage.total > 0 && (
+        <>
+          <p className={styles.tally}>
+            <strong>{coverage.supported} of {coverage.total}</strong> rubric points shown
+          </p>
+          <div className={styles.bar} role="img"
+            aria-label={`${coverage.supported} shown, ${coverage.partial} partly, ${coverage.incorrect} incorrect, ${coverage.unresolved} not shown`}>
+            {(["supported", "partial", "incorrect", "unresolved"] as const).map((key) =>
+              coverage[key] > 0 ? <span key={key} data-kind={key} style={{ flexGrow: coverage[key] }} /> : null,
+            )}
+          </div>
+          <ul className={styles.key}>
+            <li data-kind="supported">{coverage.supported} shown</li>
+            <li data-kind="partial">{coverage.partial} partly</li>
+            <li data-kind="incorrect">{coverage.incorrect} incorrect</li>
+            <li data-kind="unresolved">{coverage.unresolved} not shown</li>
+          </ul>
+          {coverage.unresolved > 0 && (
+            <p className={styles.muted}>
+              &ldquo;Not shown&rdquo; is not a mark against the candidate. The topic may not have come up, so check the
+              transcript before deciding.
+            </p>
+          )}
+        </>
+      )}
+
+      {review.analysisModel && <p className={styles.model}>Graded by {review.analysisModel}</p>}
+    </article>
+  );
+}
+
+function Criterion({ criterion, quote }: { criterion: CriterionResult; quote: QuoteRenderer }) {
+  const flags = [
+    criterion.hintUsed && "Hint given",
+    criterion.reframed && "Reworded for their background",
+    criterion.skipped && "Skipped",
+  ].filter(Boolean) as string[];
+
+  return (
+    <article className={styles.block}>
+      <div className={styles.blockHead}>
+        <h2>{criterion.name}</h2>
+        <span className={styles.rating} data-rating={criterion.rating}>{RATINGS[criterion.rating]}</span>
+      </div>
+      {criterion.askedAs && <p className={styles.asked}>&ldquo;{criterion.askedAs}&rdquo;</p>}
+      {flags.length > 0 && (
+        <ul className={styles.flags}>
+          {flags.map((flag) => <li key={flag}>{flag}</li>)}
+        </ul>
+      )}
+
+      {criterion.points ? (
+        <ul className={styles.points}>
+          {criterion.points.map((point) => {
+            const { kind, reason } = readPoint(point.result, point.reason);
+            return (
+              <li key={point.label} data-kind={kind}>
+                <span className={styles.pointKind}>{POINT_LABELS[kind]}</span>
+                <div>
+                  <p className={styles.pointLabel}>{point.label}</p>
+                  {reason && <p className={styles.reason}>{reason}</p>}
+                  {point.evidence && quote(point.evidence)}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <>
+          <p className={styles.reason}>{criterion.reasoning}</p>
+          <div className={styles.quotes}>
+            {criterion.evidence.map(quote)}
+          </div>
+        </>
+      )}
+
+      {criterion.note && (
+        <p className={styles.check}><strong>Worth checking:</strong> {criterion.note}</p>
+      )}
+
+      {!!criterion.advancedQuestions?.length && (
+        <details className={styles.extra}>
+          <summary>Harder follow-ups they were asked (not scored)</summary>
+          <div className={styles.quotes}>
+            {criterion.advancedQuestions.map((question) => quote({ turnId: question.turnId, quote: question.quote }))}
+          </div>
+        </details>
+      )}
+    </article>
   );
 }

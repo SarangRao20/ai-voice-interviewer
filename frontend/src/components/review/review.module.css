@@ -1,88 +1,294 @@
+/* Review desk: the evaluation on the left is what the recruiter reads; the transcript on the right is
+   where they check it. Quotes and spoken lines are in the serif, everything the system says in the sans. */
+
 .desk {
   height: 100dvh;
   display: grid;
-  grid-template: auto 1fr auto / minmax(18rem, 26rem) 1fr;
+  grid-template: auto 1fr auto / minmax(24rem, 38rem) 1fr;
 }
 
-.desk header,
-.decision {
+/* Header */
+.desk header {
   grid-column: 1 / -1;
-  padding: 1rem 2rem;
-}
-
-.desk header {
-  border-bottom: 1px solid var(--rule);
-}
-
-.desk h1 {
-  font-size: 1.25rem;
-}
-
-.desk header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
+  padding: 1rem 2rem;
+  border-bottom: 1px solid var(--rule);
+  background: var(--subtle);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.4rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  text-underline-offset: 0.2em;
+}
+
+.desk h1 {
+  font-size: 1.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
 }
 
 .desk header p {
   color: var(--muted);
 }
 
-.rubric,
-.transcript {
-  overflow-y: auto;
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
+/* Evaluation column */
 .rubric {
+  overflow-y: auto;
   border-right: 1px solid var(--rule);
+  background: var(--paper);
 }
 
-.rubric article {
-  padding: 1.25rem 2rem;
+.overview,
+.block {
+  padding: 1.5rem 2rem;
   border-bottom: 1px solid var(--rule);
-  display: grid;
-  gap: 0.4rem;
 }
 
-.rubric h2 {
-  font-size: 1rem;
+.summary {
+  font-size: 1.08rem;
+  line-height: 1.6;
 }
 
-.rating {
-  font-weight: 600;
+.tally {
+  margin-top: 1.25rem;
 }
 
-.rating[data-rating="partial"] {
-  color: var(--warn);
+.tally strong {
+  font-size: 1.35rem;
+  letter-spacing: -0.01em;
 }
 
-.rating[data-rating="not_assessed"] {
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 0.6rem;
+  margin: 0.6rem 0 0.55rem;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--subtle);
+}
+
+.bar span {
+  flex-basis: 0;
+}
+
+.bar [data-kind="supported"],
+.key [data-kind="supported"]::before { background: var(--good-ink); }
+.bar [data-kind="partial"],
+.key [data-kind="partial"]::before { background: var(--partial-ink); }
+.bar [data-kind="incorrect"],
+.key [data-kind="incorrect"]::before { background: var(--bad-ink); }
+.bar [data-kind="unresolved"],
+.key [data-kind="unresolved"]::before { background: var(--rule); }
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.key li::before {
+  content: "";
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.4rem;
+  border-radius: 2px;
+}
+
+.muted {
+  margin-top: 0.75rem;
   color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.model {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+/* One rubric question */
+.blockHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.blockHead h2 {
+  font-size: 1.12rem;
+  line-height: 1.3;
+}
+
+.rating,
+.unscored {
+  flex: none;
+  padding: 0.12rem 0.5rem;
+  border-radius: 5px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rating { background: var(--good); color: var(--good-ink); }
+.rating[data-rating="partial"] { background: var(--partial); color: var(--partial-ink); }
+.rating[data-rating="mixed"],
+.rating[data-rating="incorrect"] { background: var(--bad); color: var(--bad-ink); }
+.rating[data-rating="not_assessed"],
+.unscored { background: var(--subtle); color: var(--muted); }
+
+.asked {
+  margin-top: 0.4rem;
+  color: var(--muted);
+  font: italic 1rem/1.5 var(--font-spoken);
+}
+
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  list-style: none;
+}
+
+.flags li {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  color: var(--warn);
+  font-size: 0.8rem;
+}
+
+.points {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+  list-style: none;
+}
+
+.points li {
+  display: grid;
+  grid-template-columns: 5.25rem 1fr;
+  gap: 0.75rem;
+}
+
+.pointKind {
+  justify-self: start;
+  align-self: start;
+  padding: 0.05rem 0.45rem;
+  border-radius: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.points [data-kind="shown"] .pointKind { background: var(--good); color: var(--good-ink); }
+.points [data-kind="partly"] .pointKind { background: var(--partial); color: var(--partial-ink); }
+.points [data-kind="incorrect"] .pointKind { background: var(--bad); color: var(--bad-ink); }
+.points [data-kind="missing"] .pointKind,
+.points [data-kind="waiting"] .pointKind { background: var(--subtle); color: var(--muted); }
+
+.pointLabel {
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.reason {
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.quotes {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 .desk .quote {
+  display: block;
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-left: 3px solid var(--rule);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--surface);
   text-align: left;
   font: 1rem/1.5 var(--font-spoken);
-  border: 0;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  border-radius: 0;
-  padding: 0.2rem 0 0.2rem 0.8rem;
+}
+
+.quotes .quote {
+  margin-top: 0;
+}
+
+.desk .quote:hover {
+  border-left-color: var(--accent);
 }
 
 .desk .quote[aria-pressed="true"] {
-  border-color: var(--accent);
+  border-left-color: var(--accent);
   background: var(--mark);
   color: var(--on-mark);
 }
 
-.quote time {
-  font: 0.8rem var(--font-ui);
+.quoteTime {
+  margin-left: 0.5rem;
   color: var(--muted);
+  font: 0.8rem var(--font-ui);
 }
 
+.check {
+  margin-top: 1rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius);
+  background: var(--partial);
+  color: var(--partial-ink);
+  font-size: 0.92rem;
+}
+
+.extra,
+.more {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.extra {
+  margin-top: 1rem;
+}
+
+.more {
+  padding: 1.25rem 2rem;
+}
+
+.extra summary,
+.more summary {
+  cursor: pointer;
+}
+
+/* Transcript column */
 .transcript {
+  overflow-y: auto;
   padding: 1.5rem 2rem;
   background: var(--surface);
 }
@@ -95,7 +301,6 @@
 
 .transcript time {
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .transcript p {
@@ -116,11 +321,27 @@
   color: var(--on-mark);
 }
 
+.intent {
+  display: block;
+  margin-top: 0.25rem;
+  font: 0.85rem/1.4 var(--font-ui);
+  color: var(--accent);
+}
+
+.replyTime {
+  margin-left: 0.5rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Decision */
 .decision {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
+  padding: 1rem 2rem;
   border-top: 1px solid var(--rule);
 }
 
@@ -133,17 +354,7 @@
   color: var(--on-accent);
 }
 
-@media (max-width: 48rem) {
-  .desk {
-    height: auto;
-    display: block;
-  }
-
-  .rubric {
-    border-right: 0;
-  }
-}
-
+/* Responsiveness */
 .responsiveness {
   margin-top: 0.5rem;
   display: grid;
@@ -190,25 +401,31 @@
   background: var(--stage);
 }
 
-.replyTime {
-  margin-left: 0.5rem;
-  font-weight: 400;
-  color: var(--muted);
+@media (max-width: 48rem) {
+  .desk {
+    height: auto;
+    display: block;
+  }
+
+  .rubric {
+    border-right: 0;
+  }
+
+  .desk header,
+  .overview,
+  .block,
+  .more,
+  .transcript,
+  .decision {
+    padding-inline: 1.1rem;
+  }
+
+  .points li {
+    grid-template-columns: 1fr;
+    gap: 0.3rem;
+  }
 }
 
-.back { display: inline-flex; align-items: center; gap: .35rem; margin-bottom: .55rem; color: var(--muted); font-size: .88rem; text-underline-offset: .2em; }
-.desk header { background: var(--subtle); }
-.desk h1 { font-size: 1.8rem; font-weight: 650; line-height: 1.2; letter-spacing: -.025em; }
-.rubric { background: var(--paper); }
-.rating { justify-self: start; border-radius: 5px; padding: .12rem .48rem; font-size: .78rem; background: var(--good); color: var(--good-ink); }
-.rating[data-rating="partial"] { background: var(--partial); color: var(--partial-ink); }
-.rating[data-rating="incorrect"] { background: var(--bad); color: var(--bad-ink); }
-.rating[data-rating="not_assessed"] { background: var(--subtle); color: var(--muted); }
-.desk .quote { background: var(--surface); }
-.desk .quote:hover, .desk .quote[aria-pressed="true"] { border-color: var(--accent); background: var(--subtle); }
-
-.tools { display: flex; align-items: center; gap: .5rem; }
-
-.intent { display: block; margin-top: .25rem; font: .85rem/1.4 var(--font-ui); color: var(--accent); }
-.rubric details { padding: 1.25rem 2rem; color: var(--muted); font-size: .88rem; }
-.rubric summary { cursor: pointer; }
+.tools button {
+  white-space: nowrap;
+}

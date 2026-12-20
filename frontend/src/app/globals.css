@@ -113,7 +113,7 @@ input, textarea { caret-color: var(--accent); accent-color: var(--accent); }
 html { scrollbar-color: var(--rule) transparent; }
 a { text-underline-offset: 0.22em; }
 h1, h2, h3 { text-wrap: balance; }
-time, small { font-variant-numeric: tabular-nums; }
+
 
 @media (prefers-reduced-motion: reduce) {
   * {
