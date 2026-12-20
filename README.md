@@ -59,11 +59,13 @@ Ending a call records pending work in PostgreSQL. The API dispatches interview I
 The review opens immediately and refreshes while its report is pending or running.
 Failed evaluations retry up to three total attempts.
 
+See the [evaluation policy and benchmark](docs/evaluation.md) for scoring examples and limitations.
+
 ## Resume questions
 
 A candidate may attach a PDF resume. It is read once, when attached, into a profile of about 120 words
-and questions about their work experience and then their projects: three in a short interview, up to nine
-in a long one. The role's own questions follow, word for word as the recruiter wrote them. The same file for the same
+and up to two questions about their experience or projects. The interviewer asks the common role
+questions first, then uses spare time for the optional résumé discussion. The same file for the same
 role is answered from Redis for a day, keyed by a hash, so a repeat costs no model request.
 The file is not stored or resent;
 during scored turns the model receives the current question, rubric and its conversation. The profile supplies vocabulary hints to speech recognition.
@@ -85,16 +87,15 @@ interviews consistent between candidates and hard to talk your way around.
   quotes, which of the recruiter's points are supported, only claimed (*"I used caching"*) or wrong.
   The next follow-up starts from the candidate's own words: why they chose it, then how, then what changes under a new
   condition. It stops when every point is shown and one harder what-if has been asked, or when two
-  answers in a row add nothing. Two follow-ups and one repeat per question are the hard caps, so the
-  call can move across the whole resume: a longer interview asks more resume questions.
+  answers in a row add nothing. The engine allows up to two follow-ups per question. Clarification requests do not count as answers.
 - **Speaks English only.** Candidates can answer in English, Hindi or both. A line the model writes
   in another language is dropped before it reaches the voice.
 - **Time for every question.** A follow-up is only allowed if enough time remains for it *and* for the
-  questions not yet asked. A third follow-up needs those later questions to keep most of their share.
+  questions not yet asked. A second follow-up needs those later questions to keep most of their share.
 - **Knows when you are done talking.** The speech recogniser closes a segment after 250 ms of silence,
   so answers arrive in pieces. [`turn_taking.py`](backend/app/voice/turn_taking.py) waits 0.8 s after
-  a piece that sounds finished and 2 s after one that ends on *"and"*, *"so"*, *"um"*, *"aur"* or
-  *"toh"*. It never ends a turn while the recogniser reports speech it has not transcribed yet.
+  a short answer that sounds finished, 2 s after a long one, 2.5 s after a fragment of a few words and
+  3.5 s after one that ends on *"and"*, *"so"*, *"um"*, *"aur"* or *"toh"*. It never ends a turn while the recogniser reports speech it has not transcribed yet.
 - **Technical words.** The recogniser is given the role's and resume's names plus common technical
   terms as `keyterms`. On one recording it heard *"a cash was never evicted"* without them and
   *"cache"* with them. Turns that are only *"umm"* are ignored.
@@ -115,15 +116,14 @@ interviews consistent between candidates and hard to talk your way around.
 ## Evaluations you can check
 
 - **Every quote is verified.** A finding counts only if its quote appears word for word in a
-  candidate turn ([`assessment.py`](backend/app/interview/assessment.py)). Anything else is dropped,
-  as are one-word quotes and a second point resting on the same quote.
+  candidate turn ([`assessment.py`](backend/app/interview/assessment.py)). Short factual answers can count. The verifier checks term boundaries and common negation patterns. It cannot establish technical correctness.
 - **Style checked.** The same two-point answer written plainly, polished, in broken English, Hinglish and
   Hindi got the same two points from Gemini, both during the call
   (three runs each) and in the analysis. One question, run before Qwen took over the live call: a smoke
   test, not a validation.
 - **An agent writes the analysis.** It hands ratings in through a tool that checks each quote and sends
   back the ones it rejects, with the reason, to be corrected. It can ask the recruiter to check a doubtful
-  answer. Something said under another question still counts.
+  answer. Evidence can transfer between common role questions. Conflicting ratings for one point trigger review.
 - **Missing evidence is not a fail.** Partly met, Incorrect (with the specific claim that was wrong)
   and Not assessed (question never reached, audio unusable) are kept apart, so a recruiter can see
   *why* a criterion has no rating.
@@ -135,10 +135,9 @@ interviews consistent between candidates and hard to talk your way around.
 
 ---
 
-**Analysis after the call.** A stronger model reads the whole transcript and writes a short summary,
-what each answer was doing, and which expected points it showed
+**Analysis after the call.** The worker sends only common role turns and ordinary follow-ups to the evaluator. It excludes the introduction, optional stretches and résumé discussions before asking which expected points were demonstrated
 ([`analysis.py`](backend/app/interview/analysis.py)). The same quote checks apply. If no model answers,
-the review shows the findings gathered during the call. There is no number score: nothing has been
+the review labels live findings as provisional. There is no number score: nothing has been
 calibrated against human raters, so the recruiter gets the evidence and decides.
 
 ---
@@ -190,7 +189,7 @@ sequenceDiagram
     S->>STT: 32 ms frames
     STT-->>S: transcript segment
     S->>M: interpret the answer so far (starts immediately)
-    Note over S: turn wait: 0.8 s, or 2 s if the answer sounds unfinished
+    Note over S: turn wait: 0.8 to 3.5 s, by how the speech ends
     M-->>S: supported points, quotes, suggested move
     S->>E: verified findings + time left
     E-->>S: probe, next question, repeat or end

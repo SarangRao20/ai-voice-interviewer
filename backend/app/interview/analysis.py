@@ -12,8 +12,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.config import settings
 from app.interview import evaluator, llm
-from app.interview.assessment import LONG_QUOTE
-from app.interview.reading import Answer, Finding, Reading, points_of, rejection, source_turn
+from app.interview.reading import Answer, Finding, Note, Reading, points_of, rejection, source_turn
 
 log = logging.getLogger(__name__)
 
@@ -37,13 +36,21 @@ it off, answering a different question, or asking to repeat.
 "findings": for each question, go through its expected points one by one. Write one finding for every point
 the candidate's answers give evidence on. One sentence often covers two points: then write both, each
 quoting only its own part. "quote" is copied letter for letter from one of their turns.
+Every finding has all five of "question", "point", "quote", "result" and "reason", one sentence saying why.
 "result" is exactly one of these words:
   supported: they explained it or showed how it worked.
-  partial: they only claimed or named it.
+  partial: they supplied a relevant part but left a required mechanism unexplained.
   incorrect: they stated something technically false. A vague or empty answer is NOT incorrect.
-The evidence for a point may come from their answer to ANY question, not only the one that lists the point.
+Use only the supplied common role turns. Evidence may come from another common question.
+Quote complete technical terms and keep negation, conditions and qualifiers in the quote.
+For a factual question a precise short answer can fully meet the point.
+If a candidate explicitly corrects themselves, submit only the corrected position. Where claims conflict
+without a correction, leave the point unresolved and flag it for review.
+Do not infer ability from resume claims, missing questions, clarification requests or ambiguous audio.
 Write no finding for a point they gave no evidence on. An answer about something else is evidence of nothing:
-if your reason would be that they did not address the point, leave the finding out. Credit technically valid alternative approaches. A later correction replaces what was said before.
+if your reason would be that they did not address the point, leave the finding out. Credit technically valid alternative approaches that satisfy the underlying competency, not just matching keywords. A later explicit correction replaces what was said before.
+Distinguish missing detail from a false statement. Never label a correct but incomplete answer incorrect. A short precise answer can be sufficient.
+Do not equate a candidate repeating a solution supplied by the interviewer with independent understanding. Credit only the new reasoning they add. If contradictory claims remain unresolved, flag for human review rather than silently choosing the more favorable claim.
 When a transcription ambiguity could change the verdict, leave that point unresolved.
 
 Example. Question q7: How did you fix the slow page? Points: 1. Found the cause. 2. Verified the fix.
@@ -60,7 +67,23 @@ delivered outstanding performance." It says nothing about finding a cause or ver
 """
 
 
+def common_evidence(questions: list[dict], turns: list[dict]) -> tuple[list[dict], list[dict]]:
+    """A stretch ends baseline assessment for that question, including any repeats after it."""
+    common = [q for q in questions if not q.get("section")]
+    eligible = {q["id"] for q in common}
+    baseline = []
+    for turn in turns:
+        if turn.get("stretch"):
+            eligible.discard(turn["question"])
+        if turn["question"] in eligible:
+            baseline.append(turn)
+    return common, baseline
+
+
 async def evaluate(questions: list[dict], turns: list[dict]) -> dict:
+    questions, turns = common_evidence(questions, turns)
+    if not any(t["speaker"] == "candidate" for t in turns):
+        return {"findings": {}, "intents": {}, "notes": {}, "model": None}
     # Short identifiers are reliably copied even when the stored ids are long or numeric.
     aliases = {q["id"]: f"q{i}" for i, q in enumerate(questions)}
     scoped_questions = [q | {"id": aliases[q["id"]]} for q in questions]
@@ -93,16 +116,33 @@ def render(questions: list[dict], turns: list[dict]) -> str:
 
 def verified(reading: Reading, questions: list[dict], turns: list[dict]) -> dict:
     """Keeps only what can be traced back to the transcript."""
+    questions, turns = common_evidence(questions, turns)
     said = [turn for turn in turns if turn["speaker"] == "candidate"]
     findings: dict[str, dict[int, dict]] = {}
+    notes = {note.question: note.note for note in reading.notes}
+    groups: dict[tuple[str, int], list[Finding]] = {}
     for item in reading.findings:
-        if rejection(item, questions, turns):
+        if not rejection(item, questions, turns):
+            groups.setdefault((item.question, item.point), []).append(item)
+
+    # Detect contradictions before deduplication so tool submission order cannot settle a dispute.
+    used = set()
+    for (question, point), items in sorted(groups.items()):
+        if len({item.result for item in items}) > 1:
+            notes[question] = (
+                notes.get(question, "") + f" Conflicting ratings for point {point}. Review the transcript."
+            ).strip()
             continue
-        source = source_turn(item, turns)
-        group = findings.setdefault(item.question, {})
-        reused = any(f["quote"] == item.quote for f in group.values())
-        if not reused or len(item.quote.split()) > LONG_QUOTE:
-            group[item.point] = item.model_dump(exclude={"question"}) | {"turnId": source["id"]}
+        for item in sorted(items, key=lambda f: (-len(f.quote), f.quote, f.reason)):
+            key = (question, item.quote.strip())
+            if len(item.quote.split()) <= 8 and key in used:
+                continue
+            used.add(key)
+            source = source_turn(item, turns)
+            findings.setdefault(question, {})[point] = item.model_dump(exclude={"question"}) | {
+                "turnId": source["id"]
+            }
+            break
     ids = {turn["id"] for turn in said}
     return {
         "model": reading.model,
@@ -110,8 +150,11 @@ def verified(reading: Reading, questions: list[dict], turns: list[dict]) -> dict
         "findings": {
             question: [group[point] for point in sorted(group)] for question, group in findings.items() if group
         },
-        "notes": {note.question: note.note for note in reading.notes},
+        "notes": notes,
     }
+
+
+NO_REASON = "The model gave no reason. Judge from the quote."
 
 
 def parse(text: str) -> Reading:
@@ -132,7 +175,9 @@ def parse(text: str) -> Reading:
     return Reading(
         summary=str(data.get("summary") or ""),
         answers=whole(Answer, data.get("answers")),
-        findings=whole(Finding, data.get("findings")),
+        # A smaller model sometimes leaves the reason out. The quote is what counts, so the finding stays.
+        findings=whole(Finding, [{"reason": NO_REASON} | i for i in data.get("findings") or [] if isinstance(i, dict)]),
+        notes=whole(Note, data.get("notes")),
     )
 
 

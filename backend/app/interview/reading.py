@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.interview.assessment import non_answer, substantial
+from app.interview.assessment import expectation_points, matches_quote, non_answer, substantial
 
 
 class Answer(BaseModel):
@@ -36,12 +36,12 @@ class Reading(BaseModel):
 
 
 def points_of(question: dict) -> list[str]:
-    return [p.strip() for p in question["expectation"].splitlines() if p.strip()]
+    return expectation_points(question["expectation"])
 
 
 def source_turn(item: Finding, turns: list[dict]) -> dict | None:
     """The candidate turn holding the quote: the latest under its own question, else the latest anywhere."""
-    said = [turn for turn in turns if turn["speaker"] == "candidate" and item.quote in turn["text"]]
+    said = [turn for turn in turns if turn["speaker"] == "candidate" and matches_quote(item.quote, turn["text"])]
     own = [turn for turn in said if turn["question"] == item.question]
     return (own or said or [None])[-1]
 
@@ -56,5 +56,5 @@ def rejection(item: Finding, questions: list[dict], turns: list[dict]) -> str | 
     if not item.reason.strip():
         return "the reason is missing"
     if not source_turn(item, turns):
-        return "the quote is not word for word in any candidate turn"
+        return "the quote is not word for word with complete context. Include the full term and any negation"
     return None

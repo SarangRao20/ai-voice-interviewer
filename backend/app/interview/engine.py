@@ -25,7 +25,7 @@ READY = "Are you ready to start?"
 INTRODUCE = f"Great. Let's start with you. {INTRODUCTION}"
 # Said when the interview moves to another part: their work, their projects, then the role's own questions.
 SECTION_LINES = {
-    "experience": "So, I can see from your resume that you have some work experience. Let's start there.",
+    "experience": "Let's talk about your work experience.",
     "project": "Now, let's talk about your projects.",
     "": "Alright, now a few questions on the skills for this role.",
 }
@@ -36,7 +36,7 @@ TAKE_YOUR_TIME = "Sure, take your time."
 REASSURANCE = "No rush, you're doing fine."
 # Varied but neutral: they acknowledge an answer without judging it, and the same line repeated three
 # times is what makes an interviewer sound like a machine. Fixed per position, so audio can be prepared.
-TRANSITIONS = ("Okay, got it.", "Alright.", "Okay, next one.")
+TRANSITIONS = ("", "Alright.", "")
 LAST_TRANSITION = "Alright, last one."
 
 
@@ -70,7 +70,7 @@ def _next_question_line(script: Script, index: int) -> str:
         lead = LAST_TRANSITION
     else:
         lead = TRANSITIONS[(index - 1) % len(TRANSITIONS)]
-    return f"{lead} {question.text}"
+    return f"{lead} {question.text}".strip()
 
 
 def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_seconds: float) -> Decision:
@@ -78,10 +78,13 @@ def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_se
     if progress.introducing:
         return _after_introduction(script, progress, proposal, remaining)
     if proposal.assessed:
+        updates = {str(f["point"]): f["result"] for f in proposal.findings}
+        if progress.stretched:
+            updates = {p: r for p, r in updates.items() if progress.shown.get(p) != "supported" or r == "supported"}
         progress = replace(
             progress,
             dry_answers=0 if proposal.gained else progress.dry_answers + 1,
-            shown=progress.shown | {str(f["point"]): f["result"] for f in proposal.findings},
+            shown=progress.shown | updates,
         )
     action = _allowed_action(script, progress, proposal, remaining)
     overridden = action is not proposal.action
@@ -100,8 +103,11 @@ def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_se
             )
             return Decision(action, probe, progress, overridden, lead)
         case Action.REPEAT:
+            exhausted = progress.repeats_used >= MAX_REPEATS_PER_QUESTION
             progress = replace(progress, repeats_used=progress.repeats_used + 1)
-            if proposal.rephrase:
+            if exhausted and not proposal.rephrase:
+                say = f"{progress.last_asked} You can also say skip if you prefer."
+            elif proposal.rephrase:
                 progress = replace(progress, last_asked=proposal.rephrase)
                 say = f"Let me put it another way. {proposal.rephrase}"
             elif proposal.clarify:
@@ -113,7 +119,9 @@ def next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_se
             index = progress.question_index + 1
             question = script.questions[index].text
             progress = Progress(question_index=index, last_asked=question)
-            return Decision(action, _next_question_line(script, index), progress, overridden, lead)
+            # The line already says where the interview goes next: a remark before it would double up.
+            calm = REASSURANCE if proposal.nervous else ""
+            return Decision(action, _next_question_line(script, index), progress, overridden, calm)
         case Action.END:
             return Decision(action, CLOSING, progress, overridden)
 
@@ -125,7 +133,7 @@ def _after_introduction(script: Script, progress: Progress, proposal: Proposal, 
         return Decision(Action.END, CLOSING, progress)
     if proposal.action is Action.WAIT:
         return Decision(Action.WAIT, TAKE_YOUR_TIME, progress)
-    if proposal.action is Action.REPEAT and progress.repeats_used < MAX_REPEATS_PER_QUESTION:
+    if proposal.action is Action.REPEAT:
         progress = replace(progress, repeats_used=progress.repeats_used + 1)
         return Decision(Action.REPEAT, f"Sure. {progress.last_asked}", progress)
     if progress.awaiting_ready:
@@ -144,17 +152,16 @@ def _allowed_action(script: Script, progress: Progress, proposal: Proposal, rema
         return Action.END
     if action is Action.PROBE and (
         not proposal.probe.strip()
-        # Everything shown earns one harder question, unless the candidate is nervous.
-        or (_all_shown(progress, proposal) and (progress.stretched or proposal.nervous))
+        # At most one optional stretch after baseline evidence is complete.
+        or (_all_shown(progress, proposal) and (not proposal.stretch or progress.stretched))
         # Two answers in a row added nothing: that is their limit, and pressing on would only be grilling.
         or progress.dry_answers >= MAX_DRY_ANSWERS
-        or (proposal.nervous and progress.probes_used >= USUAL_PROBES)
         or progress.probes_used >= MAX_PROBES_PER_QUESTION
         or remaining < _time_needed_to_probe(script, progress)
     ):
         action = Action.NEXT_QUESTION
-    if action is Action.REPEAT and progress.repeats_used >= MAX_REPEATS_PER_QUESTION:
-        action = Action.NEXT_QUESTION
+    # Clarification is not an answer. Keep the current question until the clock expires
+    # or the candidate explicitly skips it.
     if action is Action.NEXT_QUESTION and (
         progress.question_index + 1 >= len(script.questions) or remaining < NEW_QUESTION_MIN_SECONDS
     ):
@@ -167,8 +174,11 @@ def _all_shown(progress: Progress, proposal: Proposal) -> bool:
 
 
 def _time_needed_to_probe(script: Script, progress: Progress) -> float:
-    unasked = len(script.questions) - progress.question_index - 1
+    later = script.questions[progress.question_index + 1:]
+    supplemental = bool(script.questions[progress.question_index].section)
+    unasked = len(later) if supplemental else sum(not q.section for q in later)
     each = NEW_QUESTION_MIN_SECONDS
     if progress.probes_used >= USUAL_PROBES:
-        each = max(each, 0.75 * script.duration_seconds / len(script.questions))
+        count = len(script.questions) if supplemental else sum(not q.section for q in script.questions)
+        each = max(each, 0.75 * script.duration_seconds / count)
     return PROBE_MIN_SECONDS + each * unasked

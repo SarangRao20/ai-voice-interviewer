@@ -40,10 +40,10 @@ def test_resume_adds_questions_once_for_that_candidate_only(recruiter, client, m
         row = client.portal.call(repository.claim, app.state.pool, interview_id, uuid4())
         return [q["text"] for q in row["questions"]]
 
-    assert texts(mine) == ["How did Acme retry jobs?", "What did you cache in Acme?", ROLE["questions"][0]["text"]]
+    assert texts(mine) == [ROLE["questions"][0]["text"], "How did Acme retry jobs?", "What did you cache in Acme?"]
     assert texts(other) == texts(mine)
     assert texts(none) == [ROLE["questions"][0]["text"]]
 
 
 def test_a_longer_interview_covers_more_of_the_resume():
-    assert [resume.question_count(minutes, 3) for minutes in (10, 15, 20, 30, 60)] == [3, 4, 7, 9, 9]
+    assert [resume.question_count(minutes, 3) for minutes in (10, 15, 20, 30, 60)] == [1, 1, 2, 2, 2]

@@ -77,9 +77,12 @@ class InterviewAgent:
             }:
                 return Proposal(action=Action.REPEAT)
         context = render_context(script, progress, transcript, remaining_seconds)
+        deadline = asyncio.get_running_loop().time() + min(self._timeout, max(0, remaining_seconds))
         for runner in self._runners:
+            if asyncio.get_running_loop().time() >= deadline:
+                break
             try:
-                async with asyncio.timeout(self._timeout):
+                async with asyncio.timeout_at(deadline):
                     text = await self._run(runner, context)
                 return interpret(
                     llm.observation(text),

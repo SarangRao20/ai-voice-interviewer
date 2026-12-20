@@ -27,7 +27,7 @@ def test_answer_is_acknowledged_and_nerves_are_soothed(script):
     nervous = next_move(
         script, Progress(), Proposal(action=Action.NEXT_QUESTION, ack="Redis, noted.", nervous=True), 10
     )
-    assert (calm.lead, nervous.lead) == ("Redis, noted.", REASSURANCE)
+    assert (calm.lead, nervous.lead) == ("", REASSURANCE)
 
 
 def test_follow_up_survives_recognition_punctuation(script):
@@ -49,11 +49,23 @@ def test_follow_ups_depend_on_how_deep_the_answer_was(script):
         return next_move(script, progress, proposal, 10).action
 
     everything = {"assessed": True, "points": 1, "findings": [{"point": 1, "result": "supported"}]}
-    assert action(Progress(), **everything) is Action.PROBE
+    assert action(Progress(), **everything) is Action.NEXT_QUESTION
     assert action(Progress(), nervous=True, **everything) is Action.NEXT_QUESTION
-    assert action(Progress(probes_used=1), **everything) is Action.PROBE
+    assert action(Progress(probes_used=1), **everything) is Action.NEXT_QUESTION
     assert action(Progress(probes_used=1, stretched=True), **everything) is Action.NEXT_QUESTION
     # A point shown earlier still counts when the latest answer is about another one.
     earlier = Progress(probes_used=1, stretched=True, shown={"2": "supported"})
     assert action(earlier, **{**everything, "points": 2}) is Action.NEXT_QUESTION
     assert action(Progress(probes_used=2), nervous=True) is Action.NEXT_QUESTION
+
+
+def test_clarification_is_not_an_answer_even_if_model_misclassifies(script):
+    for text in ('About which?', 'Which do you want?', 'What do you mean?'):
+        proposal = interpret(Observation(intent='answer', findings=[]), script.questions[0], [Turn('candidate', text)])
+        assert proposal.action is Action.REPEAT
+        assert not proposal.assessed
+
+
+def test_ungrounded_probe_is_not_spoken(script):
+    observation = Observation(intent='answer', findings=[], probe='How did you configure Kafka?', basis='Kafka')
+    assert interpret(observation, script.questions[0], ANSWER).action is Action.NEXT_QUESTION

@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.auth.dependencies import CurrentUser
 from app.interview.followup import thank_candidate
+from app.interview.scoring import summarize
 from app.roles.schemas import text
 
 router = APIRouter(prefix="/api/reviews")
@@ -69,6 +70,7 @@ def criterion(question, findings, turns, final=True, failed=False):
         "points": points,
         "id": question["id"],
         "name": question["criterion"],
+        "supplemental": bool(question.get("section")),
         "expectation": question["expectation"],
         "rating": rating,
         "reasoning": reason,
@@ -143,8 +145,17 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
             findings = state.get("assessments", {}).get(question["id"], [])
             if group and group[-1] is turns[-1] and turns[-1]["speaker"] == "candidate":
                 findings = []  # The last answer was saved but its interpretation did not finish.
+        if question.get("section"):
+            findings = []
         rated = criterion(question, findings, group, final=bool(read), failed=status == "failed")
-        criteria.append(rated | {"note": (read or {}).get("notes", {}).get(question["id"])})
+        if question.get("section"):
+            rated.update(
+                points=[], reasoning="Supplemental context only",
+                evidence=[{"turnId": t["id"], "quote": t["text"]} for t in group if t["speaker"] == "candidate"],
+            )
+        criteria.append(rated | {"note": (read or {}).get("notes", {}).get(question["id"]),
+                                 "advancedQuestions": [{"turnId": t["id"], "quote": t["text"], "depth": t.get("depth", "application")}
+                                                       for t in group if t.get("stretch")]})
     return {
         "id": interview_id,
         "role": row["title"],
@@ -153,10 +164,11 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
         "durationSeconds": row["duration"] or 0,
         "decision": row["decision"],
         "criteria": criteria,
+        "rubricCoverage": summarize(criteria) if read else None,
         "reportStatus": status,
         "analysisModel": read.get("model") if read else None,
         "summary": (
-            f"Verified transcript evidence is available for {sum(bool(c['evidence']) for c in criteria)} criteria."
+            f"Verified transcript evidence is available for {sum(bool(c['evidence']) for c in criteria if not c['supplemental'])} common role criteria."
             if read else None
         ),
         "transcript": [
