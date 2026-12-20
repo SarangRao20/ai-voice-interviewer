@@ -104,23 +104,16 @@ def test_a_non_answer_is_pushed_once_and_never_scored(script, intent):
     assert engine.next_move(script, first.progress, proposal, 0).action is Action.NEXT_QUESTION
 
 
-def test_agent_recovers_missing_first_probe_without_regrading(script):
-    class Repair(ScriptedLlm):
-        async def generate_content_async(self, llm_request, stream=False):
-            self.reply = (
-                '{"intent":"answer","findings":[],"probe":"Where was the role checked?","basis":"user ID"}'
-                if self.requests else
-                '{"intent":"answer","findings":[{"point":1,"turn":2,"quote":"user ID",'
-                '"result":"partial","reason":"Named the identity only."}]}'
-            )
-            async for event in super().generate_content_async(llm_request, stream):
-                yield event
-
-    model = Repair()
+def test_agent_uses_single_call_per_turn_without_hidden_retry(script):
+    model = ScriptedLlm(
+        reply=(
+            '{"intent":"answer","findings":[{"point":1,"turn":2,"quote":"user ID",'
+            '"result":"partial","reason":"Named the identity only."}]}'
+        )
+    )
     result = propose(model, script)
-    assert len(model.requests) == 2
-    assert result.action is Action.PROBE and result.findings[0]["result"] == "partial"
-    assert result.probe == "Where was the role checked?"
+    assert len(model.requests) == 1
+    assert result.action is Action.NEXT_QUESTION and result.findings[0]["result"] == "partial"
 
 
 def test_agent_respects_skip_without_repair(script):

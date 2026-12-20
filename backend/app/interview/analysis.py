@@ -98,6 +98,8 @@ async def evaluate(questions: list[dict], turns: list[dict]) -> dict:
     scoped_turns = [t | {"question": aliases.get(t["question"], "wrap_up")} for t in turns]
     reading = await _read(scoped_questions, scoped_turns)
     report = verified(reading, scoped_questions, scoped_turns)
+    if reading.summary.strip():
+        report["summary"] = " ".join(reading.summary.split())[:600]
     report["gaps"] = {
         original: report["gaps"][alias] for original, alias in aliases.items() if alias in report["gaps"]
     }
@@ -118,7 +120,7 @@ def render(questions: list[dict], turns: list[dict]) -> str:
         lines += [
             f"[{turn['id']}] <candidate>{escape(turn['text'])}</candidate>"
             if turn["speaker"] == "candidate"
-            else f"[{turn['id']}] Interviewer: {turn['text']}"
+            else f"[{turn['id']}] Interviewer{' (hint)' if turn.get('hint') else (' (reframed)' if turn.get('reframed') else '')}: {turn['text']}"
             for turn in turns
             if turn["question"] == question["id"]
         ]
@@ -182,8 +184,12 @@ def verified(reading: Reading, questions: list[dict], turns: list[dict]) -> dict
                 continue
             used.add(key)
             source = source_turn(item, turns)
+            reason = item.reason.strip()
+            if _followed_hint(source, turns) and "hint" not in reason.casefold():
+                reason = f"{reason} (After hint.)".strip()
             findings.setdefault(question, {})[point] = item.model_dump(exclude={"question"}) | {
-                "turnId": source["id"]
+                "turnId": source["id"],
+                "reason": reason,
             }
             break
     for question in questions:
@@ -203,6 +209,19 @@ def verified(reading: Reading, questions: list[dict], turns: list[dict]) -> dict
         },
         "notes": notes,
     }
+
+
+def _followed_hint(source: dict | None, turns: list[dict]) -> bool:
+    """True when an interviewer hint appeared earlier on the same question before this answer."""
+    if not source:
+        return False
+    question = source["question"]
+    for turn in turns:
+        if turn["id"] == source["id"]:
+            return False
+        if turn["question"] == question and turn["speaker"] == "interviewer" and turn.get("hint"):
+            return True
+    return False
 
 
 NO_REASON = "The model gave no reason. Judge from the quote."

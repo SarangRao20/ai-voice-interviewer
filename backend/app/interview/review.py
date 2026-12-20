@@ -157,10 +157,33 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
                 points=[], reasoning="Supplemental context only",
                 evidence=[{"turnId": t["id"], "quote": t["text"]} for t in group if t["speaker"] == "candidate"],
             )
-        criteria.append(rated | {"note": (read or {}).get("notes", {}).get(question["id"]),
-                                 "advancedQuestions": [{"turnId": t["id"], "quote": t["text"], "depth": t.get("depth", "application")}
-                                                       for t in group if t.get("stretch")]})
+        criteria.append(rated | {
+            "note": (read or {}).get("notes", {}).get(question["id"]),
+            "hintUsed": any(t.get("hint") for t in group),
+            "reframed": any(t.get("reframed") for t in group),
+            "skipped": any(t.get("skipped") for t in group),
+            "advancedQuestions": [
+                {"turnId": t["id"], "quote": t["text"], "depth": t.get("depth", "application")}
+                for t in group if t.get("stretch")
+            ],
+        })
     covered = sum(bool(c["evidence"]) for c in criteria if not c["supplemental"])
+    fallback_summary = (
+        f"Verified transcript evidence is available for {covered} common role {'criterion' if covered == 1 else 'criteria'}."
+    )
+    evaluator_summary = " ".join(str((read or {}).get("summary") or "").split())
+    # Unscored candidate strengths/background quotes kept strictly separate from common rubric scoring.
+    strengths_highlights = [
+        {
+            "source": "explore" if t["question"].startswith("x") else "intro",
+            "turnId": t["id"],
+            "quote": t["text"],
+        }
+        for t in turns
+        if t["speaker"] == "candidate"
+        and (t["question"] == "intro" or t["question"].startswith("x"))
+        and len(t["text"].split()) >= 6
+    ][:6]
     return {
         "id": interview_id,
         "role": row["title"],
@@ -172,10 +195,8 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
         "rubricCoverage": summarize(criteria) if read else None,
         "reportStatus": status,
         "analysisModel": read.get("model") if read else None,
-        "summary": (
-            f"Verified transcript evidence is available for {covered} common role {'criterion' if covered == 1 else 'criteria'}."
-            if read else None
-        ),
+        "summary": (evaluator_summary or fallback_summary) if read else None,
+        "strengthsHighlights": strengths_highlights,
         "transcript": [
             turn | {"intent": read["intents"][turn["id"]]} if read and turn["id"] in read["intents"] else turn
             for turn in turns

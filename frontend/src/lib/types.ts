@@ -71,6 +71,9 @@ export type Rating = "mixed" | "met" | "partial" | "incorrect" | "not_assessed";
 
 export interface CriterionResult {
   supplemental?: boolean;
+  hintUsed?: boolean;
+  reframed?: boolean;
+  skipped?: boolean;
   advancedQuestions?: (Evidence & { depth: string })[];
   id: string;
   name: string;
@@ -101,6 +104,7 @@ export interface Review {
   durationSeconds: number;
   criteria: CriterionResult[];
   rubricCoverage?: { supported: number; partial: number; incorrect: number; unresolved: number; total: number; coveragePercent: number | null; demonstratedPercent: number | null } | null;
+  strengthsHighlights?: { source: "intro" | "explore"; turnId: string; quote: string }[];
   transcript: Turn[];
   responsiveness?: Responsiveness | null;
 }

@@ -4,7 +4,7 @@ type CallEvent =
   | { type: "clock"; seconds: number }
   | { type: "config"; playback_sample_rate: number }
   | { type: "status"; status: InterviewStatus }
-  | { type: "question"; index: number; total: number; text: string; intro?: boolean; wrapUp?: boolean }
+  | { type: "question"; index: number; total: number; text: string; intro?: boolean; wrapUp?: boolean; explore?: boolean }
   | { type: "caption" | "reply_start"; text: string }
   | { type: "interrupt"; reply_id: number }
   | { type: "reply_end" | "ended" };
@@ -21,7 +21,7 @@ interface CallView {
   status(value: InterviewStatus): void;
   clock(seconds: number): void;
   /** `index` is 0 during the introduction, before the first question. */
-  question(text: string, index: number, total: number, wrapUp?: boolean): void;
+  question(text: string, index: number, total: number, stage?: "wrapUp" | "explore"): void;
   caption(caption: Caption): void;
   finish(error?: string): void;
 }
@@ -161,7 +161,12 @@ export function openInterviewCall(
       case "question":
         ready = true;
         clearTimeout(timeout);
-        view.question(event.text, event.intro ? 0 : event.index + 1, event.total, event.wrapUp);
+        view.question(
+          event.text,
+          event.intro ? 0 : event.index + 1,
+          event.total,
+          event.wrapUp ? "wrapUp" : event.explore ? "explore" : undefined,
+        );
         break;
       case "caption":
         view.caption({ speaker: "candidate", text: event.text });

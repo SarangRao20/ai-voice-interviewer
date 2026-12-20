@@ -65,6 +65,17 @@ export function RubricList({ review, selected, onSelect }: Props) {
               {RATINGS[criterion.rating]}
             </p>
           )}
+          {(criterion.hintUsed || criterion.reframed || criterion.skipped) && (
+            <p>
+              <small>
+                {[
+                  criterion.hintUsed ? "Hint given" : "",
+                  criterion.reframed ? "Reframed for background" : "",
+                  criterion.skipped ? "Skipped" : "",
+                ].filter(Boolean).join(" · ")}
+              </small>
+            </p>
+          )}
           {!!criterion.advancedQuestions?.length && <details>
             <summary>Optional advanced questions (unscored)</summary>
             {criterion.advancedQuestions.map((q) => <button key={q.turnId} className={styles.quote} onClick={() => onSelect(q)}>{q.depth.replaceAll("_", " ")} · {q.quote}</button>)}
@@ -96,6 +107,22 @@ export function RubricList({ review, selected, onSelect }: Props) {
           ))}
         </article>
       ))}
+      {!!review.strengthsHighlights?.length && (
+        <article>
+          <h2>Strengths &amp; explored topics</h2>
+          <small>Unscored background context, kept separate from the common rubric.</small>
+          {review.strengthsHighlights.map((item) => (
+            <button
+              key={item.turnId}
+              className={styles.quote}
+              aria-pressed={selected?.turnId === item.turnId && selected?.quote === item.quote}
+              onClick={() => onSelect({ turnId: item.turnId, quote: item.quote })}
+            >
+              “{item.quote}” <time>at {formatClock(timeOf(item.turnId))}</time>
+            </button>
+          ))}
+        </article>
+      )}
       {review.responsiveness && (
         <details>
           <summary>How quickly the interviewer replied</summary>

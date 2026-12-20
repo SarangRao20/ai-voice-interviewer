@@ -9,6 +9,12 @@ from pydantic import BaseModel, Field
 
 class Action(StrEnum):
     PROBE = "probe"
+    # Explain what the question is after in plain words, without giving away the answer.
+    EXPLAIN = "explain"
+    # Reframe an unfamiliar question using a relatable scenario while keeping the rubric intact.
+    REFRAME = "reframe"
+    # Restart the intro/mic-check once when explicitly asked early in the call (clock keeps running).
+    RESTART = "restart"
     NEXT_QUESTION = "next_question"
     REPEAT = "repeat"
     WAIT = "wait"
@@ -54,7 +60,10 @@ class Turn:
 
 @dataclass(frozen=True, slots=True)
 class Progress:
-    """Where an interview stands. Small and serialisable, so it can be checkpointed every turn."""
+    """Where an interview stands. Small and serialisable, so it can be checkpointed every turn.
+
+    All new fields carry defaults so checkpoints saved before this version load without error.
+    """
 
     question_index: int = 0
     probes_used: int = 0
@@ -69,6 +78,47 @@ class Progress:
     stretched: bool = False
     # Expected points with evidence so far on this question: point number to result.
     shown: dict[str, str] = field(default_factory=dict)
+    # Explanations and reframings given on this question.
+    hints_used: int = 0
+    reframes_used: int = 0
+    # After the role's questions: unscored conversation about what the candidate knows best.
+    exploring: bool = False
+    explored: int = 0
+    # Conversational memory persisted across turns and restarts. Excluded from structural equality so
+    # older unit tests comparing question position stay intact.
+    restarts_used: int = field(default=0, compare=False)
+    strengths: list[str] = field(default_factory=list, compare=False)
+    candidate_summary: str = field(default="", compare=False)
+    unfamiliar_topics: list[str] = field(default_factory=list, compare=False)
+    explored_topics: list[str] = field(default_factory=list, compare=False)
+    empty_topics: int = field(default=0, compare=False)
+    topic_gained: bool = field(default=False, compare=False)
+    last_said: str = field(default="", compare=False)
+    last_intents: list[str] = field(default_factory=list, compare=False)
+    used_leads: list[str] = field(default_factory=list, compare=False)
+    used_lines: list[str] = field(default_factory=list, compare=False)
+    question_outcomes: dict[str, str] = field(default_factory=dict, compare=False)
+
+    def next_question(self, index: int, asked: str) -> "Progress":
+        """Move to a fresh question while carrying call-wide conversational memory forward."""
+        return Progress(
+            question_index=index,
+            last_asked=asked,
+            exploring=self.exploring,
+            explored=self.explored,
+            restarts_used=self.restarts_used,
+            strengths=list(self.strengths),
+            candidate_summary=self.candidate_summary,
+            unfamiliar_topics=list(self.unfamiliar_topics),
+            explored_topics=list(self.explored_topics),
+            empty_topics=self.empty_topics,
+            topic_gained=False,
+            last_said=self.last_said,
+            last_intents=list(self.last_intents),
+            used_leads=list(self.used_leads),
+            used_lines=list(self.used_lines),
+            question_outcomes=dict(self.question_outcomes),
+        )
 
 
 class Proposal(BaseModel):
@@ -83,12 +133,21 @@ class Proposal(BaseModel):
     gained: bool = True
     clarify: bool = False
     stretch: bool = False
+    reframed: bool = False
     depth: Literal["foundation", "application", "edge_case", "design"] = "application"
     # A few words showing the answer was heard, and the same question in simpler words.
     ack: str = ""
     rephrase: str = ""
     # Changes only how the next line is said. It is never stored or shown to the recruiter.
     nervous: bool = False
+    # Natural lines written by the focused phase node.
+    say: str = ""
+    bridge: str = ""
+    topic: str = ""
+    strengths: list[str] = Field(default_factory=list)
+    candidate_summary: str = ""
+    # Recorded as lightweight turn audit metadata (never shown as a score).
+    intent: str = ""
     action: Action = Field(description="The next move.")
     probe: str = Field(
         default="",

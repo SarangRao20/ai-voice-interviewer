@@ -7,21 +7,24 @@ flowchart TD
   P --> V[Validate and cap supplemental questions]
   R --> S[Common questions first]
   V --> S
-  S --> A[Live ADK observation agent]
-  T[Current question transcript and checkpoint] --> A
-  A --> E[Deterministic interview engine]
-  E --> T
-  E --> Voice[Streaming voice response]
+  S --> PR[Deterministic pre-router\nHindi/English + conflict resolution]
+  T[Current question transcript and checkpoint] --> PR
+  PR -->|restart / late hearing / explicit repeat| E[Deterministic interview engine]
+  PR -->|1 node per turn| N["Focused ADK phase node\n(warmup | explain_reframe | core | explore | wrap_up)"]
+  N --> E
+  E --> SAN[Spoken reply sanitizer\nno bare fragments, no repeats]
+  SAN --> T
+  SAN --> Voice[Streaming voice response]
   T --> F[Post-interview evidence evaluator]
-  F --> Report[Common criteria and supplemental evidence]
+  F --> Report[Evaluator summary, common criteria, hint attribution & unscored strengths]
 ```
 
-The planner uses the existing writer model via ADK, with a bounded direct writer fallback. Resume questions are optional, capped and appended after the common questions. The live agent receives the current question, transcript, evidence state and time budget. It proposes a move; Python owns progression, limits and time. No additional live tool round trips are introduced. The evaluator uses evidence submission and recruiter flag tools. Quote verification checks provenance, not technical truth. Checkpoints remain in the existing persistence layer; ADK sessions are disposable. No new infrastructure is required.
+The planner uses the existing writer model via ADK, with a bounded direct writer fallback. Resume questions are optional, capped and appended after the common questions.
 
-## Validation limits
+On the live call, a deterministic pre-router resolves unambiguous Hindi/English requests (with conflict priority so requests to repeat or explain always beat a stray skip/next marker), then picks **exactly one** focused Google ADK phase node (`warmup`, `explain_reframe`, `core`, `explore`, or `wrap_up`). Every turn executes **at most 1 LLM call**—there is no hidden second retry call on the live path. Python owns progression, clock safety, restart limits (without resetting the interview clock), hint/reframe caps, and spoken reply sanitization. Checkpoints remain in PostgreSQL with backwards-compatible defaults; ADK sessions are disposable.
 
-Unit scenarios cover deterministic behavior, not provider accuracy or speech latency. Live microphone tests, provider integration tests, and load tests are required before claiming production readiness or 10k concurrent capacity. Resume evidence is supplemental; absence of a resume is not a negative signal.
+## Fairness & Validation Limits
 
-### V4 evidence coverage and optional stretch
-
-The live agent may propose one optional harder probe after demonstrating the common rubric; the engine still enforces time and probe caps. A failed stretch does not erase live baseline evidence. The final evaluator is instructed to distinguish optional depth from baseline requirements and accept valid alternatives. This is not a calibrated difficulty scale: advanced performance is not independently scored yet. The review exposes deterministic counts of supported, partial, incorrect and unresolved common rubric points; coverage is not a hiring score. Supplemental resume evidence is excluded.
+- Common rubric criteria are scored strictly from common role turns and relevant final clarifications. Resume discussions, optional stretches, and unscored strengths exploration (`x*` turns) are excluded from the common rubric and surfaced separately.
+- Core question text stays verbatim unless explicitly flagged as `reframed` for an unfamiliar background, and answers given after a hint are deterministically attributed in the report.
+- Unit and transcript-replay tests cover deterministic routing, single-call execution, fairness guards, and checkpoint compatibility, not provider accuracy or speech latency. Live microphone tests and load tests are still required before claiming production readiness or 10k concurrent capacity.

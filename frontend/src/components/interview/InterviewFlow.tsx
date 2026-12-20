@@ -102,9 +102,11 @@ export function InterviewFlow({ token, role }: { token: string; role: PublicRole
       call.current = openInterviewCall(interviewId, input.context, input.source, {
         clock: setSeconds,
         status: setStatus,
-        question(text, index, total, wrapUp) {
+        question(text, index, total, stage) {
           setQuestion(text);
-          setProgress(wrapUp ? "Final thoughts" : index ? `Question ${index} of ${total}` : "Introduction");
+          if (stage === "wrapUp") setProgress("Final thoughts");
+          else if (stage === "explore") setProgress("Your experience");
+          else setProgress(index ? `Question ${index} of ${total}` : "Introduction");
         },
         caption: setCaption,
         finish,

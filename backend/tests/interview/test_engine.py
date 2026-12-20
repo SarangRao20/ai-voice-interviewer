@@ -181,8 +181,11 @@ def test_resume_opener_stays_in_unscored_intro_and_keeps_core_order(script):
 
 
 def test_final_clarification_once_when_time_permits(script):
+    from app.interview.engine import MAX_EXPLORE_TOPICS
+
     warm = replace(script, warm_up=True)
-    last = Progress(question_index=1)
+    # Remaining time enters explore first; once explore topics finish, wrap-up runs once.
+    last = Progress(question_index=1, explored=MAX_EXPLORE_TOPICS)
     advance = Proposal(action=Action.NEXT_QUESTION, assessed=True)
     wrap = next_move(warm, last, advance, 400)
     assert wrap.progress.wrapping_up

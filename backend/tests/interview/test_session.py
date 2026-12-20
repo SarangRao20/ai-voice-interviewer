@@ -511,10 +511,16 @@ async def test_reconnect_at_closing_retains_correction_separately(script, outbox
         checkpoint.update(copy.deepcopy(state))
 
     warm = replace(script, warm_up=True, resume_topic="Campus Connect", questions=script.questions[:1])
-    first, _, _ = make(warm, outbox, NEXT, NEXT, NEXT.model_copy(update={"assessed": True}), save=save)
+    first, _, _ = make(
+        warm, outbox, NEXT, NEXT, NEXT.model_copy(update={"assessed": True}), NEXT, NEXT, NEXT, save=save
+    )
     await first.start()
     await asyncio.sleep(MERGE)  # Let the fake greeting finish playing before the short reply.
     for count, answer in enumerate(["Yes.", "I built the API.", "The token contains a role."], 2):
+        first.on_transcript(answer)
+        await outbox.wait_for("reply_end", count)
+    assert checkpoint["progress"]["exploring"]
+    for count, answer in enumerate(["I built routing.", "No more topics."], 5):
         first.on_transcript(answer)
         await outbox.wait_for("reply_end", count)
     assert checkpoint["progress"]["wrapping_up"]

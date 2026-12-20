@@ -37,9 +37,17 @@ UNFINISHED_ENDINGS = frozenset(CONJUNCTIONS + FILLERS + NEEDS_AN_OBJECT + NEEDS_
 _WORDS = re.compile(r"[\w']+")
 
 
+_INCOMPLETE_CLAUSE = re.compile(
+    r"(?:^|\s)(?:yeah|so|well|basically|actually)(?:[ ,]+(?:so|if|when|because|the|a|an|user|person|system)){1,4}[.…]*$",
+    re.IGNORECASE,
+)
+
+
 def sounds_unfinished(text: str) -> bool:
     stripped = text.rstrip()
-    if stripped.endswith((",", "...", "…", "-", "–")):
+    if stripped.endswith((",", "..", "...", "…", "-", "–", "—")):
+        return True
+    if _INCOMPLETE_CLAUSE.search(stripped):
         return True
     words = _WORDS.findall(stripped.casefold())
     return not words or words[-1] in UNFINISHED_ENDINGS

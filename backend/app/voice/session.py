@@ -48,7 +48,7 @@ NUDGES = (
 
 def fixed_lines() -> list[str]:
     """Lines this module may speak, so their audio can be prepared before the call needs it."""
-    return [*FILLERS, *(text for _, text in NUDGES)] + [engine.TAKE_YOUR_TIME, engine.INTRODUCE]
+    return [*FILLERS, *(text for _, text in NUDGES), *engine.WAIT_LINES, engine.INTRODUCE, engine.RESTART_LINE]
 
 # "Done": how long the recogniser gets to hand over the last words. "Let me finish": the silence that ends the
 # turn anyway, for someone who forgets to press it.
@@ -116,6 +116,8 @@ class InterviewSession:
         barge_in_after: float = BARGE_IN_AFTER_SECONDS,
     ):
         self._script = script
+        # Lines whose audio may be kept for reuse. Agent-written lines are spoken once and not cached.
+        self._fixed = {*fixed_lines(), *engine.scripted_lines(script), engine.WRAP_UP, engine.CLOSING}
         self._proposer = proposer
         self._speaker = speaker
         self._script_audio = script_audio
@@ -149,6 +151,7 @@ class InterviewSession:
         # after the candidate has already started speaking again, so a timer alone would cut them off.
         self._untranscribed = 0
         self._speech_started_at = 0.0
+        self._speech_phase: str | None = None
         self._stt_ms: int | None = None
         # Set by the candidate's own controls: waiting for them to say they are done, and when they did.
         self._hold = False
@@ -191,6 +194,7 @@ class InterviewSession:
         """More speech is coming, so the answer being assembled is not finished."""
         self._untranscribed += 1
         self._speech_started_at = self._clock()
+        self._speech_phase = self._phase_label()
         self._cancel_nudge()
         if self._segments:
             # Keep checking buffered words even if STT never returns this new segment.
@@ -363,12 +367,23 @@ class InterviewSession:
         await self._outbox.event({"type": "caption", "text": answer})
         await self._decide(draft, timing)
 
+    def _phase_label(self) -> str:
+        if self._progress.wrapping_up:
+            return "wrap_up"
+        if self._progress.introducing:
+            return "mic_check" if self._progress.awaiting_ready else "intro"
+        if self._progress.exploring:
+            return "explore"
+        return "core"
+
     def _question_id(self) -> str:
-        # The introduction is kept apart, so nothing said in it can count towards a question.
+        # The introduction and explore turns are kept apart, so nothing said in them can score a role question.
         if self._progress.wrapping_up:
             return "wrap_up"
         if self._progress.introducing:
             return "intro"
+        if self._progress.exploring:
+            return f"x{self._progress.explored}"
         return self._script.questions[self._progress.question_index].id
 
     def _question_turns(self) -> list[Turn]:
@@ -422,10 +437,34 @@ class InterviewSession:
         proposal = await self._await_proposal(
             draft or asyncio.create_task(self._propose(self._question_turns()))
         )
+        # If the candidate started speaking during mic check and their transcript arrived after the
+        # intro prompt began, treat it as a hearing confirmation instead of skipping the intro.
+        if (
+            self._speech_phase == "mic_check"
+            and self._progress.introducing
+            and not self._progress.awaiting_ready
+            and rows
+            and rows[-1]["speaker"] == "candidate"
+            and len(rows[-1]["text"].split()) <= 10
+        ):
+            from app.interview.router_rules import ONLY_HEARING
+
+            if ONLY_HEARING.fullmatch(rows[-1]["text"].strip()):
+                proposal = Proposal(action=Action.REPEAT, intent="repeat")
+        self._speech_phase = None
         decided_at = self._clock()
         if proposal.evaluation_pending and rows and rows[-1]["speaker"] == "candidate":
             rows[-1]["evaluationPending"] = True
-        if proposal.assessed and not self._progress.stretched and not self._progress.wrapping_up:
+        if proposal.intent == "skip" and rows and rows[-1]["speaker"] == "candidate":
+            rows[-1]["skipped"] = True
+        if (
+            proposal.assessed
+            and not self._progress.stretched
+            and not self._progress.wrapping_up
+            and not self._progress.exploring
+            and not self._progress.introducing
+            and not self._script.questions[self._progress.question_index].section
+        ):
             # A point shown earlier stays shown; a newer finding on the same point replaces it.
             found = {finding["point"]: finding for finding in self._assessments.get(question.id, [])}
             for finding in proposal.findings:
@@ -434,17 +473,23 @@ class InterviewSession:
         decision = engine.next_move(self._paced_script(), self._progress, proposal, self._clock() - self._started_at)
         self._progress = decision.progress
         self._closing = decision.action is Action.END
-        # Recorded as spoken: the sentence picking up their answer is what explains the question.
-        metadata = {}
+        # Recorded as spoken: keep fairness metadata (hint/reframed/stretch/intent) for the review.
+        metadata: dict = {}
         if decision.action is Action.PROBE:
             metadata = {"followUp": True, "depth": proposal.depth, "stretch": decision.progress.stretched}
+        elif decision.action is Action.EXPLAIN:
+            metadata = {"hint": True}
+        elif decision.action is Action.REFRAME:
+            metadata = {"reframed": True}
+        if proposal.intent:
+            metadata["intent"] = proposal.intent
         await self._record(Turn("interviewer", f"{decision.lead} {decision.say}".strip()), **metadata)
         reply = self._records[-1]
-        if decision.action in (Action.NEXT_QUESTION, Action.PROBE):
+        if decision.action in (Action.NEXT_QUESTION, Action.PROBE, Action.EXPLAIN, Action.REFRAME, Action.RESTART):
             await self._announce_question()
         spoke_at = await self._say(
             decision.say,
-            scripted=decision.action in (Action.NEXT_QUESTION, Action.END, Action.WAIT),
+            scripted=decision.say in self._fixed,
             lead=decision.lead,
         )
         if timing and spoke_at is not None:
@@ -562,6 +607,7 @@ class InterviewSession:
                 "text": self._progress.last_asked,
                 **({"intro": True} if self._progress.introducing else {}),
                 **({"wrapUp": True} if self._progress.wrapping_up else {}),
+                **({"explore": True} if self._progress.exploring else {}),
             }
         )
 

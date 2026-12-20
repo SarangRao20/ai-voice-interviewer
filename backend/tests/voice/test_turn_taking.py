@@ -20,6 +20,8 @@ from app.voice.turn_taking import (
         "Pehle humne logs dekhe aur",
         "Restart kiya toh",
         "I think the issue was...",
+        "Yeah, so if the user...",
+        "Yeah, so if the user",
     ],
 )
 def test_unfinished_speech_gets_time_to_continue(text):

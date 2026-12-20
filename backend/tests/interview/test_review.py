@@ -45,3 +45,48 @@ def test_mixed_evidence_keeps_each_expectation_and_its_citation():
     assert "pending" in result["points"][2]["result"]
     assert criterion(question, [], turns)["points"][0]["result"] == "No verified evidence"
     assert criterion(question, [], [])["points"][0]["result"] == "Question not reached"
+
+
+def test_read_review_returns_evaluator_summary_and_strengths_card():
+    import asyncio
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.interview.review import read_review
+
+    row = {
+        "title": "Backend Engineer",
+        "questions": [{"id": "q1", "criterion": "Auth", "text": "How do you authorize?", "expectation": "Checks permission"}],
+        "candidate_name": "Jainam",
+        "candidate_email": "j@example.com",
+        "duration": 218,
+        "report_status": "completed",
+        "decision": None,
+        "checkpoint": {
+            "turns": [
+                {"id": "t1", "at": 30, "question": "intro", "speaker": "candidate", "text": "I am building agentic AI tools for college research."},
+                {"id": "t2", "at": 60, "question": "q1", "speaker": "interviewer", "text": "Imagine an admin role is revoked.", "hint": True},
+                {"id": "t3", "at": 90, "question": "q1", "speaker": "candidate", "text": "We look up the role in the database."},
+                {"id": "t4", "at": 180, "question": "x1", "speaker": "candidate", "text": "My agentic AI router retries failed tool calls safely."},
+            ],
+            "analysis": {
+                "model": "fake-eval",
+                "summary": "Showed strong curiosity in agentic AI; core authorization needed a hint.",
+                "intents": {"t3": "explained lookup"},
+                "findings": {"q1": [{"point": 1, "turnId": "t3", "quote": "look up the role in the database", "result": "supported", "reason": "Checks permission. (After hint.)"}]},
+                "gaps": {},
+                "notes": {},
+            },
+        },
+    }
+
+    class FakePool:
+        async def fetchrow(self, *_args):
+            return row
+
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(pool=FakePool())))
+    result = asyncio.run(read_review(uuid4(), request, {"id": 1}))
+    assert result["summary"] == "Showed strong curiosity in agentic AI; core authorization needed a hint."
+    assert result["criteria"][0]["hintUsed"] is True
+    assert len(result["strengthsHighlights"]) == 2
+    assert {item["source"] for item in result["strengthsHighlights"]} == {"intro", "explore"}
