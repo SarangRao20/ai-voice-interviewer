@@ -1,161 +1,221 @@
+"use client";
+
+import type { KeyboardEvent } from "react";
+import type { FlowFilter, SystemNodeId } from "./data";
 import s from "./architecture.module.css";
 
-/**
- * Five hand-written inline SVGs styled strictly via CSS classes in architecture.module.css
- * so both pale-sage light mode and matte-graphite dark mode repaint instantaneously.
- * Subtle flow animations honor `prefers-reduced-motion: reduce`.
- */
+interface SystemMapDiagramProps {
+  flow: FlowFilter;
+  selectedNode: SystemNodeId;
+  onSelectNode: (id: SystemNodeId) => void;
+}
 
-export function SystemMapDiagram() {
+const NODE_FLOWS: Record<SystemNodeId, FlowFilter[]> = {
+  candidate: ["live"],
+  recruiter: ["web"],
+  caddy: ["web", "live"],
+  nextjs: ["web"],
+  fastapi: ["web", "live", "adapter", "report"],
+  postgres: ["web", "live", "report"],
+  redis: ["web", "report"],
+  celery: ["report"],
+  gnani_stt: ["live"],
+  gnani_tts: ["live"],
+  llm_pool: ["live", "adapter", "report"],
+};
+
+function handleNodeKey(e: KeyboardEvent<SVGGElement>, onSelect: () => void) {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    onSelect();
+  }
+}
+
+export function SystemMapDiagram({ flow, selectedNode, onSelectNode }: SystemMapDiagramProps) {
+  const nodeClass = (id: SystemNodeId, variant: "base" | "accent" | "report" = "base") => {
+    const active = flow === "all" || NODE_FLOWS[id].includes(flow);
+    const selected = selectedNode === id;
+    const classes = [s.svgNode];
+    if (variant === "accent") classes.push(s.svgNodeAccent);
+    if (variant === "report") classes.push(s.svgNodeReport);
+    if (selected) classes.push(s.svgNodeSelected);
+    if (!active) classes.push(s.svgDimmed);
+    return classes.join(" ");
+  };
+
+  const wireClass = (group: Exclude<FlowFilter, "all">) => {
+    const base =
+      group === "live"
+        ? s.wireLive
+        : group === "report"
+          ? s.wireReport
+          : group === "adapter"
+            ? s.wireAdapter
+            : s.wireWeb;
+    if (flow === "all") return base;
+    if (flow === group) return `${base} ${s.wireActive}`;
+    return `${base} ${s.svgDimmed}`;
+  };
+
+  const labelClass = (group: Exclude<FlowFilter, "all">) =>
+    flow === "all" || flow === group ? s.wireLabel : `${s.wireLabel} ${s.svgDimmed}`;
+
+  const renderNode = (
+    id: SystemNodeId,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    title: string,
+    sub: string,
+    variant: "base" | "accent" | "report" = "base",
+    sub2?: string,
+  ) => {
+    const select = () => onSelectNode(id);
+    return (
+      <g
+        role="button"
+        tabIndex={0}
+        aria-label={`Inspect ${title}`}
+        aria-pressed={selectedNode === id}
+        className={nodeClass(id, variant)}
+        onClick={select}
+        onKeyDown={(e) => handleNodeKey(e, select)}
+      >
+        <rect x={x} y={y} width={w} height={h} rx="8" className={s.nodeBox} />
+        <text x={x + w / 2} y={y + (sub2 ? 25 : h / 2 - 4)} textAnchor="middle" fontSize="13" fontWeight="600" className={s.svgInk}>
+          {title}
+        </text>
+        <text x={x + w / 2} y={y + (sub2 ? 43 : h / 2 + 13)} textAnchor="middle" fontSize="10.8" className={s.svgMuted}>
+          {sub}
+        </text>
+        {sub2 && (
+          <text x={x + w / 2} y={y + 58} textAnchor="middle" fontSize="10.2" className={variant === "accent" ? s.svgAccent : s.svgMuted}>
+            {sub2}
+          </text>
+        )}
+      </g>
+    );
+  };
+
   return (
     <svg
       className={s.diagram}
-      style={{ minWidth: 960 }}
-      viewBox="0 0 1120 480"
+      style={{ minWidth: 900 }}
+      viewBox="0 0 1040 430"
       role="img"
       aria-labelledby="sysmap-title sysmap-desc"
     >
       <title id="sysmap-title">System architecture map</title>
       <desc id="sysmap-desc">
-        Candidate and recruiter browsers connect through Caddy over HTTPS and WebSocket to Next.js and FastAPI.
-        FastAPI connects to Gnani STT and TTS for live audio, Google ADK calling Groq and Gemini models with
-        circular API key rotation, PostgreSQL for durable checkpoints and evidence, and Redis for sessions,
-        sign-in limits and the report queue. A Celery worker consumes report jobs from Redis and writes verified
-        findings back to PostgreSQL.
+        Interactive architecture map showing Candidate and Recruiter browsers connecting via Caddy to Next.js and
+        FastAPI+ADK, backed by PostgreSQL, Redis, and a Celery worker, calling Gnani STT, Gnani TTS, and Groq/Gemini
+        models with circular API key rotation. Click any node to inspect its files, limits, and failure behavior.
       </desc>
       <defs>
-        <marker id="arr-web" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerWeb} />
+        <marker id="m-web" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkWeb} />
         </marker>
-        <marker id="arr-live" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerLive} />
+        <marker id="m-live" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkLive} />
         </marker>
-        <marker id="arr-report" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerReport} />
+        <marker id="m-report" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkReport} />
+        </marker>
+        <marker id="m-adapter" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkAdapter} />
         </marker>
       </defs>
 
-      <rect x="250" y="34" width="530" height="412" rx="14" className={s.svgFrame} />
-      <text x="270" y="58" fontSize="11" fontWeight="600" className={s.svgMuted} letterSpacing="0.06em">
+      {/* Column headers & VM boundary */}
+      <text x="24" y="28" fontSize="10.5" fontWeight="600" letterSpacing="0.08em" className={s.svgMuted}>
+        CLIENTS
+      </text>
+      <rect x="218" y="14" width="528" height="400" rx="12" className={s.vmFrame} />
+      <text x="236" y="34" fontSize="10.5" fontWeight="600" letterSpacing="0.08em" className={s.svgMuted}>
         SINGLE VM · DOCKER COMPOSE
       </text>
-      <text x="844" y="58" fontSize="11" fontWeight="600" className={s.svgMuted} letterSpacing="0.06em">
+      <text x="794" y="28" fontSize="10.5" fontWeight="600" letterSpacing="0.08em" className={s.svgMuted}>
         EXTERNAL PROVIDERS
       </text>
 
+      {/* Orthogonal Connectors (drawn behind nodes) */}
+      {/* WEB */}
+      <path d="M 176 236 L 200 236 L 200 184 L 242 184" className={wireClass("web")} markerEnd="url(#m-web)" />
+      <text x="197" y="253" textAnchor="end" fontSize="10" className={labelClass("web")}>HTTPS</text>
+
+      <path d="M 346 154 L 382 154 L 382 96 L 414 96" className={wireClass("web")} markerEnd="url(#m-web)" />
+      <text x="382" y="88" textAnchor="middle" fontSize="9.8" className={labelClass("web")}>pages</text>
+
+      <path d="M 346 176 L 414 176" className={wireClass("web")} markerEnd="url(#m-web)" />
+      <text x="380" y="168" textAnchor="middle" fontSize="9.8" className={labelClass("web")}>/api</text>
+
+      {/* LIVE */}
+      <path d="M 176 112 L 200 112 L 200 156 L 242 156" className={wireClass("live")} markerStart="url(#m-live)" markerEnd="url(#m-live)" />
+      <text x="200" y="102" textAnchor="middle" fontSize="9.8" fontWeight="600" className={labelClass("live")}>WS /ws</text>
+
+      <path d="M 346 196 L 382 196 L 382 214 L 414 214" className={wireClass("live")} markerStart="url(#m-live)" markerEnd="url(#m-live)" />
+
+      {/* FastAPI -> Gnani STT */}
+      <path d="M 594 178 L 710 178 L 710 92 L 792 92" className={wireClass("live")} markerStart="url(#m-live)" markerEnd="url(#m-live)" />
+      <text x="710" y="83" textAnchor="middle" fontSize="9.8" className={labelClass("live")}>32 ms PCM</text>
+
+      {/* FastAPI -> Gnani TTS */}
+      <path d="M 594 198 L 792 198" className={wireClass("live")} markerStart="url(#m-live)" markerEnd="url(#m-live)" />
+      <text x="692" y="191" textAnchor="middle" fontSize="9.8" className={labelClass("live")}>audio chunks</text>
+
+      {/* FastAPI -> LLM Pool (live call) */}
+      <path d="M 594 218 L 710 218 L 710 300 L 792 300" className={wireClass("live")} markerEnd="url(#m-live)" />
+      <text x="710" y="292" textAnchor="middle" fontSize="9.8" className={labelClass("live")}>1 call ≤ 4 s</text>
+
+      {/* FastAPI -> Postgres (checkpoints) */}
+      <path d="M 468 238 L 468 282 L 320 282 L 320 318" className={wireClass("live")} markerStart="url(#m-live)" markerEnd="url(#m-live)" />
+      <text x="394" y="274" textAnchor="middle" fontSize="9.8" className={labelClass("live")}>JSONB checkpoints</text>
+
+      {/* ADAPTER (off live path: Q2+ async) */}
+      <path d="M 594 232 L 690 232 L 690 322 L 792 322" className={wireClass("adapter")} markerEnd="url(#m-adapter)" />
+      <text x="690" y="336" textAnchor="middle" fontSize="9.5" className={labelClass("adapter")}>Q2+ adapter</text>
+
+      {/* REPORT */}
+      <path d="M 504 238 L 504 318" className={wireClass("report")} markerEnd="url(#m-report)" />
+      <text x="512" y="286" fontSize="9.6" className={labelClass("report")}>enqueue</text>
+
+      <path d="M 568 354 L 598 354" className={wireClass("report")} markerEnd="url(#m-report)" />
+
+      {/* Celery -> LLM Pool */}
+      <path d="M 724 354 L 792 354" className={wireClass("report")} markerEnd="url(#m-report)" />
+
+      {/* Celery -> Postgres */}
+      <path d="M 661 388 L 661 402 L 320 402 L 320 388" className={wireClass("report")} markerEnd="url(#m-report)" />
+      <text x="490" y="397" textAnchor="middle" fontSize="9.5" className={labelClass("report")}>verified findings → Postgres</text>
+
       {/* Nodes */}
-      <g className={s.svgNode}>
-        <rect x="28" y="96" width="164" height="72" rx="10" className={s.svgPanelAccent} />
-        <circle cx="44" cy="112" r="4" className={`${s.markerLive} ${s.pulseDot}`} />
-        <text x="110" y="126" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>Candidate browser</text>
-        <text x="110" y="146" textAnchor="middle" fontSize="11" className={s.svgMuted}>16 kHz PCM + playback</text>
-      </g>
-      <g className={s.svgNode}>
-        <rect x="28" y="218" width="164" height="72" rx="10" className={s.svgPanel} />
-        <text x="110" y="248" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>Recruiter browser</text>
-        <text x="110" y="268" textAnchor="middle" fontSize="11" className={s.svgMuted}>Roles, links &amp; review</text>
-      </g>
-      <g className={s.svgNode}>
-        <rect x="274" y="152" width="106" height="86" rx="10" className={s.svgPanel} />
-        <text x="327" y="188" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>Caddy</text>
-        <text x="327" y="207" textAnchor="middle" fontSize="11" className={s.svgMuted}>Auto HTTPS</text>
-        <text x="327" y="222" textAnchor="middle" fontSize="10.5" className={s.svgMuted}>&amp; proxy</text>
-      </g>
-      <g className={s.svgNode}>
-        <rect x="434" y="84" width="150" height="66" rx="10" className={s.svgPanel} />
-        <text x="509" y="112" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>Next.js 16</text>
-        <text x="509" y="131" textAnchor="middle" fontSize="11" className={s.svgMuted}>React 19 · TS · CSS</text>
-      </g>
-      <g className={s.svgNode}>
-        <rect x="434" y="184" width="150" height="88" rx="10" className={s.svgPanelAccent} />
-        <text x="509" y="216" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>FastAPI API</text>
-        <text x="509" y="235" textAnchor="middle" fontSize="11" className={s.svgMuted}>Python 3.13 · asyncpg</text>
-        <text x="509" y="252" textAnchor="middle" fontSize="10.2" className={s.svgAccentText}>ADK tree + TracePlugin</text>
-      </g>
-      <g className={s.svgNode}>
-        <rect x="274" y="346" width="170" height="74" rx="10" className={s.svgPanel} />
-        <text x="359" y="376" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>PostgreSQL</text>
-        <text x="359" y="396" textAnchor="middle" fontSize="10.5" className={s.svgMuted}>Roles, JSONB checkpoints,</text>
-        <text x="359" y="410" textAnchor="middle" fontSize="10.5" className={s.svgMuted}>evidence &amp; decisions</text>
-      </g>
-      <g className={s.svgNode}>
-        <rect x="478" y="346" width="128" height="74" rx="10" className={s.svgPanel} />
-        <text x="542" y="376" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>Redis</text>
-        <text x="542" y="396" textAnchor="middle" fontSize="10.5" className={s.svgMuted}>Sessions, rate limits,</text>
-        <text x="542" y="410" textAnchor="middle" fontSize="10.5" className={s.svgMuted}>report queue &amp; CV cache</text>
-      </g>
-      <g className={s.svgNode}>
-        <rect x="634" y="346" width="128" height="74" rx="10" className={s.svgPanelReport} />
-        <text x="698" y="376" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>Celery worker</text>
-        <text x="698" y="396" textAnchor="middle" fontSize="10.5" className={s.svgMuted}>Evaluation reports</text>
-        <text x="698" y="410" textAnchor="middle" fontSize="10.5" className={s.svgMuted}>up to 3 attempts</text>
-      </g>
-      <g className={s.svgNode}>
-        <rect x="844" y="84" width="248" height="74" rx="10" className={s.svgPanelAccent} />
-        <text x="968" y="114" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>Gnani STT (streaming)</text>
-        <text x="968" y="134" textAnchor="middle" fontSize="11" className={s.svgMuted}>prisma-v3.0 · indic-auto · 250 ms</text>
-      </g>
-      <g className={s.svgNode}>
-        <rect x="844" y="182" width="248" height="74" rx="10" className={s.svgPanelAccent} />
-        <text x="968" y="212" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>Gnani TTS (streaming)</text>
-        <text x="968" y="232" textAnchor="middle" fontSize="11" className={s.svgMuted}>timbre-v3.0 · Sunaina · en-IN</text>
-      </g>
-      <g className={s.svgNode}>
-        <rect x="844" y="280" width="248" height="92" rx="10" className={s.svgPanel} />
-        <text x="968" y="310" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>LLMs via Google ADK</text>
-        <text x="968" y="331" textAnchor="middle" fontSize="10.8" className={s.svgMuted}>Live: Qwen → gpt-oss (Groq) → Gemini</text>
-        <text x="968" y="349" textAnchor="middle" fontSize="10.8" className={s.svgMuted}>Reports &amp; Adapter: Gemini → Groq</text>
-        <text x="968" y="365" textAnchor="middle" fontSize="10.2" className={s.svgGoodText}>Circular round-robin key ring (401/403/429)</text>
-      </g>
+      {renderNode("candidate", 24, 76, 152, 70, "Candidate", "16 kHz PCM + audio", "accent")}
+      {renderNode("recruiter", 24, 200, 152, 70, "Recruiter", "Roles, links & review", "base")}
 
-      {/* WEB flow */}
-      <g className={s.flowGroup} data-group="web">
-        <path d="M 192 254 L 274 214" className={`${s.flowWeb} ${s.flowPacketWeb}`} markerEnd="url(#arr-web)" />
-        <text x="220" y="254" fontSize="10.5" className={s.svgMuted}>HTTPS</text>
-        <path d="M 380 176 L 434 126" className={`${s.flowWeb} ${s.flowPacketWeb}`} markerEnd="url(#arr-web)" />
-        <text x="386" y="138" fontSize="10.5" className={s.svgMuted}>pages</text>
-        <path d="M 380 202 L 434 218" className={`${s.flowWeb} ${s.flowPacketWeb}`} markerEnd="url(#arr-web)" />
-        <text x="394" y="199" fontSize="10.5" className={s.svgMuted}>/api</text>
-      </g>
+      {renderNode("caddy", 242, 138, 104, 76, "Caddy", "Auto HTTPS", "base", "& WS proxy")}
+      {renderNode("nextjs", 414, 62, 180, 68, "Next.js 16", "React 19 · TS · CSS", "base")}
+      {renderNode("fastapi", 414, 156, 180, 82, "FastAPI + ADK", "Python 3.13 · asyncpg", "accent", "InterviewerAgent + Trace")}
 
-      {/* LIVE CALL flow */}
-      <g className={s.flowGroup} data-group="live">
-        <path d="M 192 132 L 274 176" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#arr-live)" markerStart="url(#arr-live)" />
-        <text x="206" y="128" fontSize="10.5" fontWeight="600" className={s.svgAccentText}>WS /ws</text>
-        <path d="M 380 192 L 434 232" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#arr-live)" markerStart="url(#arr-live)" />
-        <path d="M 584 206 L 844 122" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#arr-live)" markerStart="url(#arr-live)" />
-        <text x="692" y="148" fontSize="10.5" className={s.svgAccentText}>32 ms PCM / segments</text>
-        <path d="M 584 224 L 844 219" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#arr-live)" markerStart="url(#arr-live)" />
-        <text x="698" y="212" fontSize="10.5" className={s.svgAccentText}>text / audio chunks</text>
-        <path d="M 584 248 L 844 316" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#arr-live)" />
-        <text x="682" y="274" fontSize="10.5" className={s.svgAccentText}>1 node call (≤ 4 s)</text>
-        <path d="M 480 272 L 386 346" className={s.flowLive} markerEnd="url(#arr-live)" markerStart="url(#arr-live)" />
-        <text x="378" y="308" fontSize="10.5" className={s.svgAccentText}>checkpoints</text>
-      </g>
+      {renderNode("postgres", 242, 318, 156, 70, "PostgreSQL", "Checkpoints & evidence", "base")}
+      {renderNode("redis", 436, 318, 132, 70, "Redis", "Sessions & queue", "base")}
+      {renderNode("celery", 598, 318, 126, 70, "Celery worker", "Reports (≤ 3 tries)", "report")}
 
-      {/* REPORT flow */}
-      <g className={s.flowGroup} data-group="report">
-        <path d="M 518 272 L 538 346" className={`${s.flowReport} ${s.flowPacketReport}`} markerEnd="url(#arr-report)" />
-        <text x="536" y="313" fontSize="10.5" className={s.svgReportText}>enqueue id</text>
-        <path d="M 606 383 L 634 383" className={`${s.flowReport} ${s.flowPacketReport}`} markerEnd="url(#arr-report)" />
-        <path d="M 762 383 L 844 344" className={`${s.flowReport} ${s.flowPacketReport}`} markerEnd="url(#arr-report)" />
-        <path d="M 698 420 L 698 438 L 359 438 L 359 420" className={`${s.flowReport} ${s.flowPacketReport}`} markerEnd="url(#arr-report)" />
-        <text x="528" y="456" textAnchor="middle" fontSize="10.5" className={s.svgReportText}>
-          verified findings + summary written to Postgres
-        </text>
-      </g>
+      {renderNode("gnani_stt", 792, 58, 224, 68, "Gnani STT", "prisma-v3.0 · indic-auto", "accent")}
+      {renderNode("gnani_tts", 792, 164, 224, 68, "Gnani TTS", "timbre-v3.0 · Sunaina", "accent")}
+      {renderNode("llm_pool", 792, 276, 224, 96, "Groq & Gemini", "Live: Qwen → gpt-oss → Gem", "base", "Round-robin key ring")}
     </svg>
   );
 }
 
 export function OneTurnSequenceDiagram() {
   const lanes = [
-    { x: 92, label: "Browser" },
-    { x: 274, label: "Voice session" },
-    { x: 456, label: "Gnani STT" },
-    { x: 638, label: "Router & ADK" },
-    { x: 820, label: "Engine & DB" },
-    { x: 1002, label: "Gnani TTS" },
+    { x: 86, label: "Browser" },
+    { x: 262, label: "Session" },
+    { x: 438, label: "Gnani STT" },
+    { x: 614, label: "Router & ADK" },
+    { x: 790, label: "Engine & DB" },
+    { x: 966, label: "Gnani TTS" },
   ];
 
   const steps: Array<{
@@ -163,372 +223,345 @@ export function OneTurnSequenceDiagram() {
     from: number;
     to: number;
     label: string;
-    note?: string;
-    live?: boolean;
-    dashed?: boolean;
+    tone: "live" | "muted" | "base";
+    self?: boolean;
   }> = [
-    { y: 86, from: 0, to: 1, label: "1. 16 kHz PCM in 32 ms frames", live: true },
-    { y: 120, from: 1, to: 2, label: "2. Forward 1024 B frames; close after 250 ms silence", live: true },
-    { y: 158, from: 2, to: 1, label: "3. Segment arrives → start speculative draft", dashed: true },
-    { y: 196, from: 1, to: 3, label: "4. InterviewerAgent.pre_route() (0 ms)", note: "no LLM on hit" },
-    { y: 236, from: 1, to: 3, label: "5. Delegate to 1 phase LlmAgent (≤ 4 s + backups)", live: true },
-    { y: 276, from: 3, to: 4, label: "6. after_model_callback: parse, interpret() & quotes" },
-    { y: 314, from: 4, to: 4, label: "7. engine.next_move(): clock, limits & phase rules" },
-    { y: 354, from: 4, to: 1, label: "8. Cleanup drops bare fragments & repeated lines" },
-    { y: 394, from: 1, to: 4, label: "9. Checkpoint turn + progress to Postgres", live: true },
-    { y: 432, from: 1, to: 5, label: "9b. Stream text (fixed lines reuse prepared audio)", live: true },
-    { y: 470, from: 5, to: 0, label: "10. Streamed audio (barge-in stops reply at 0.6 s)", live: true },
+    { y: 92, from: 0, to: 1, label: "1. 16 kHz PCM in 32 ms frames", tone: "live" },
+    { y: 128, from: 1, to: 2, label: "2. Stream 1024 B frames · 250 ms silence close", tone: "live" },
+    { y: 164, from: 2, to: 1, label: "3. Segment arrives → speculative draft starts", tone: "muted" },
+    { y: 204, from: 1, to: 3, label: "4. pre_route() checks clear intents (0 ms)", tone: "base" },
+    { y: 242, from: 1, to: 3, label: "5. Run 1 phase LlmAgent (≤ 4 s across backups)", tone: "live" },
+    { y: 280, from: 3, to: 4, label: "6. after_model_callback: parse + quote check", tone: "base" },
+    { y: 318, from: 4, to: 4, label: "7. engine.next_move(): clock & caps", tone: "base", self: true },
+    { y: 356, from: 4, to: 1, label: "8. Cleanup drops fragments & repeats", tone: "base" },
+    { y: 394, from: 1, to: 4, label: "9. Checkpoint turn + TurnTrace to Postgres", tone: "live" },
+    { y: 432, from: 1, to: 5, label: "10. Stream reply PCM (barge-in cancels at 0.6 s)", tone: "live" },
   ];
 
   return (
     <svg
       className={s.diagram}
-      style={{ minWidth: 960 }}
-      viewBox="0 0 1120 555"
+      style={{ minWidth: 900 }}
+      viewBox="0 0 1052 468"
       role="img"
       aria-labelledby="turn-title turn-desc"
     >
-      <title id="turn-title">One spoken turn from microphone to audio playback</title>
+      <title id="turn-title">One spoken turn from microphone to reply audio</title>
       <desc id="turn-desc">
-        Sequence of 11 steps for one turn: 32 ms PCM frames reach Gnani STT (250 ms silence threshold).
-        A speculative draft starts while waiting 0.8 to 3.5 s for the turn to end. pre_route runs in 0 ms
-        inside InterviewerAgent, otherwise exactly one phase LlmAgent runs with a 4 s budget, callbacks,
-        output_schema, and backup models. Findings pass quote and negation checks, engine.next_move applies
-        limits, cleanup removes fragments, Postgres checkpoints, and Gnani TTS streams audio.
+        Ten steps from 32 ms microphone frames through Gnani STT, adaptive wait overlapped with speculative draft,
+        zero-millisecond pre_route check, single phase LlmAgent call, quote verification, engine.next_move,
+        checkpoint persistence, and streamed Gnani TTS reply with barge-in cancellation at 0.6 seconds.
       </desc>
       <defs>
-        <marker id="t-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerWeb} />
+        <marker id="t-base" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkWeb} />
         </marker>
-        <marker id="t-arr-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerLive} />
+        <marker id="t-live" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkLive} />
         </marker>
       </defs>
 
+      {/* Overlapped wait-band behind steps 3–4 */}
+      <rect x="200" y="150" width="124" height="68" rx="6" className={s.overlapBand} />
+      <text x="262" y="189" textAnchor="middle" fontSize="9.2" fontWeight="600" className={s.svgReport}>
+        wait 0.8–3.5 s
+      </text>
+
       {lanes.map((lane) => (
         <g key={lane.label}>
-          <rect x={lane.x - 74} y="18" width="148" height="36" rx="8" className={s.svgStrip} />
-          <text x={lane.x} y="41" textAnchor="middle" fontSize="12.5" fontWeight="600" className={s.svgText}>
+          <rect x={lane.x - 68} y="16" width="136" height="34" rx="6" className={s.laneHead} />
+          <text x={lane.x} y="37" textAnchor="middle" fontSize="11.8" fontWeight="600" className={s.svgInk}>
             {lane.label}
           </text>
-          <line x1={lane.x} y1="54" x2={lane.x} y2="508" className={s.svgGuide} />
+          <line x1={lane.x} y1="50" x2={lane.x} y2="448" className={s.laneGuide} />
         </g>
       ))}
-
-      <rect x="202" y="168" width="144" height="22" rx="4" className={s.svgPanelWarn} />
-      <text x="274" y="183" textAnchor="middle" fontSize="10" fontWeight="600" className={s.svgReportText}>
-        wait 0.8 / 2.0 / 2.5 / 3.5 s
-      </text>
 
       {steps.map((step) => {
         const x1 = lanes[step.from].x;
         const x2 = lanes[step.to].x;
-        const cls = step.live ? `${s.flowLive} ${s.flowPacketLive}` : step.dashed ? s.flowMuted : s.flowWeb;
-        const marker = step.live ? "url(#t-arr-acc)" : "url(#t-arr)";
-        const midX = step.from === step.to ? x1 + 92 : (x1 + x2) / 2;
+        const isLive = step.tone === "live";
+        const strokeClass = isLive ? s.seqLive : step.tone === "muted" ? s.seqMuted : s.seqBase;
+        const marker = isLive ? "url(#t-live)" : "url(#t-base)";
+        const labelX = step.self ? x1 + 48 : (x1 + x2) / 2;
+        const anchor = step.self ? "start" : "middle";
+
         return (
           <g key={step.label}>
-            {step.from === step.to ? (
+            {step.self ? (
               <path
-                d={`M ${x1} ${step.y - 8} L ${x1 + 36} ${step.y - 8} L ${x1 + 36} ${step.y + 8} L ${x1 + 4} ${step.y + 8}`}
-                className={s.flowWeb}
+                d={`M ${x1} ${step.y - 8} H ${x1 + 36} V ${step.y + 8} H ${x1 + 4}`}
+                className={s.seqBase}
                 markerEnd={marker}
               />
             ) : (
-              <line x1={x1} y1={step.y} x2={x2} y2={step.y} className={cls} markerEnd={marker} />
+              <line x1={x1} y1={step.y} x2={x2} y2={step.y} className={strokeClass} markerEnd={marker} />
             )}
-            <rect
-              x={midX - Math.min(200, step.label.length * 3.15 + 10)}
-              y={step.y - 22}
-              width={Math.min(400, step.label.length * 6.3 + 20)}
-              height="18"
-              rx="3"
-              className={s.svgLabelBg}
-            />
-            <text x={midX} y={step.y - 9} textAnchor="middle" fontSize="10.8" className={s.svgText}>
+            <text
+              x={labelX}
+              y={step.self ? step.y + 4 : step.y - 7}
+              textAnchor={anchor}
+              fontSize="10.8"
+              className={s.seqText}
+            >
               {step.label}
             </text>
-            {step.note && (
-              <text x={midX + 188} y={step.y - 9} fontSize="9.8" className={s.svgMuted}>
-                ({step.note})
-              </text>
-            )}
           </g>
         );
       })}
-
-      <rect x="28" y="514" width="520" height="28" rx="6" className={s.svgStrip} />
-      <text x="288" y="532" textAnchor="middle" fontSize="10.8" className={s.svgMuted}>
-        0.4 s without a decision → neutral filler (&quot;Okay.&quot;) · 0.6 s speech interrupts reply
-      </text>
-
-      <rect x="564" y="514" width="528" height="28" rx="6" className={s.svgStrip} />
-      <text x="828" y="532" textAnchor="middle" fontSize="10.8" className={s.svgMuted}>
-        11. TurnTracePlugin + latency saved: node · model · modelMs · tokens · fallback
-      </text>
     </svg>
   );
 }
 
 export function StateMachineDiagram() {
   const phases = [
-    { x: 24, y: 120, w: 120, h: 66, title: "Mic check", sub: "ready?" },
-    { x: 174, y: 120, w: 132, h: 66, title: "Introduction", sub: "never scored" },
-    { x: 336, y: 108, w: 168, h: 90, title: "Role questions", sub: "same rubric per role", accent: true },
-    { x: 534, y: 120, w: 136, h: 66, title: "Resume (opt.)", sub: "0–2 questions" },
-    { x: 700, y: 120, w: 146, h: 66, title: "Explore strengths", sub: "unscored · ≥ 90 s" },
-    { x: 876, y: 120, w: 112, h: 66, title: "Wrap-up", sub: "≥ 60 s left" },
-    { x: 1018, y: 120, w: 86, h: 66, title: "Closing", sub: "end call", dark: true },
+    { x: 20, w: 112, title: "Mic check", sub: "audio ready?" },
+    { x: 162, w: 122, title: "Introduction", sub: "never scored" },
+    { x: 314, w: 158, title: "Role questions", sub: "common rubric", accent: true },
+    { x: 502, w: 132, title: "Resume (opt.)", sub: "0–2 questions" },
+    { x: 664, w: 136, title: "Explore", sub: "unscored · ≥ 90 s" },
+    { x: 830, w: 102, title: "Wrap-up", sub: "≥ 60 s left" },
+    { x: 962, w: 80, title: "Closing", sub: "end call", end: true },
   ];
 
   return (
     <svg
       className={s.diagram}
-      style={{ minWidth: 960 }}
-      viewBox="0 0 1124 388"
+      style={{ minWidth: 900 }}
+      viewBox="0 0 1062 246"
       role="img"
       aria-labelledby="fsm-title fsm-desc"
     >
-      <title id="fsm-title">Interview phase state machine and per-question limits</title>
+      <title id="fsm-title">Interview phase state machine</title>
       <desc id="fsm-desc">
-        Phases move left to right: Mic check, Introduction (never scored), Role questions, optional Resume questions,
-        Explore strengths (unscored, needs at least 90 s left, max 3 topics, stops after 2 empty topics), Wrap-up
-        (needs at least 60 s left), and Closing. Stop or time expiry goes straight to Closing from any phase.
+        Phases move left to right: Mic check, Introduction, Role questions with an inner loop for probe, explain,
+        reframe, repeat and wait, optional Resume questions, unscored Explore strengths, Wrap-up, and Closing.
+        Restart loops back from Introduction to Mic check once. Skip intro bypasses Introduction if remaining time
+        is too short. Stop or time expiry routes directly to Closing.
       </desc>
       <defs>
-        <marker id="fsm-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerLive} />
+        <marker id="fsm-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkLive} />
         </marker>
-        <marker id="fsm-arr-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerWarn} />
+        <marker id="fsm-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkWeb} />
         </marker>
-        <marker id="fsm-arr-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerWeb} />
+        <marker id="fsm-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkReport} />
         </marker>
       </defs>
 
-      <path d="M 240 120 L 240 68 L 84 68 L 84 118" className={s.flowMuted} markerEnd="url(#fsm-arr-muted)" />
-      <text x="162" y="59" textAnchor="middle" fontSize="10.5" className={s.svgMuted}>
-        restart (max 1 · clock keeps running)
+      {/* Top arcs: restart & role loop */}
+      <path d="M 223 86 V 42 H 76 V 84" className={s.seqMuted} markerEnd="url(#fsm-m)" />
+      <text x="150" y="34" textAnchor="middle" fontSize="10" className={s.svgMuted}>
+        restart (max 1 · clock continues)
       </text>
 
-      <path d="M 84 186 L 84 222 L 420 222 L 420 200" className={s.flowMuted} markerEnd="url(#fsm-arr-muted)" />
-      <text x="252" y="216" textAnchor="middle" fontSize="10.2" className={s.svgMuted}>
+      <path d="M 352 80 V 42 H 434 V 78" className={s.wireLive} markerEnd="url(#fsm-l)" />
+      <text x="393" y="34" textAnchor="middle" fontSize="10" fontWeight="600" className={s.svgAccent}>
+        probe · explain · reframe · repeat
+      </text>
+
+      {/* Skip intro arc below */}
+      <path d="M 76 152 V 184 H 393 V 162" className={s.seqMuted} markerEnd="url(#fsm-m)" />
+      <text x="234" y="177" textAnchor="middle" fontSize="9.8" className={s.svgMuted}>
         skip intro if remaining &lt; 45 s × (core + 1)
       </text>
 
-      {phases.map((p) => (
-        <g key={p.title} className={s.svgNode}>
-          <rect
-            x={p.x}
-            y={p.y}
-            width={p.w}
-            height={p.h}
-            rx="10"
-            className={p.dark ? s.svgPanelDark : p.accent ? s.svgPanelAccent : s.svgPanel}
-          />
-          <text x={p.x + p.w / 2} y={p.y + p.h / 2 - 4} textAnchor="middle" fontSize="12.5" fontWeight="600" className={s.svgText}>
-            {p.title}
-          </text>
-          <text x={p.x + p.w / 2} y={p.y + p.h / 2 + 14} textAnchor="middle" fontSize="10.3" className={p.accent ? s.svgAccentText : s.svgMuted}>
-            {p.sub}
-          </text>
-        </g>
-      ))}
+      {/* Phases */}
+      {phases.map((p, i) => {
+        const y = p.accent ? 80 : 86;
+        const h = p.accent ? 78 : 66;
+        return (
+          <g key={p.title}>
+            <rect
+              x={p.x}
+              y={y}
+              width={p.w}
+              height={h}
+              rx="8"
+              className={p.accent ? s.boxAccent : p.end ? s.boxMuted : s.boxBase}
+            />
+            <text x={p.x + p.w / 2} y={y + h / 2 - 4} textAnchor="middle" fontSize="12.2" fontWeight="600" className={s.svgInk}>
+              {p.title}
+            </text>
+            <text x={p.x + p.w / 2} y={y + h / 2 + 13} textAnchor="middle" fontSize="10.2" className={p.accent ? s.svgAccent : s.svgMuted}>
+              {p.sub}
+            </text>
+            {i < phases.length - 1 && (
+              <line
+                x1={p.x + p.w}
+                y1="119"
+                x2={phases[i + 1].x - 2}
+                y2="119"
+                className={s.wireLive}
+                markerEnd="url(#fsm-l)"
+              />
+            )}
+          </g>
+        );
+      })}
 
-      <line x1="144" y1="153" x2="172" y2="153" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#fsm-arr)" />
-      <text x="158" y="144" textAnchor="middle" fontSize="9.5" className={s.svgMuted}>ready</text>
-      <line x1="306" y1="153" x2="334" y2="153" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#fsm-arr)" />
-      <line x1="504" y1="153" x2="532" y2="153" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#fsm-arr)" />
-      <line x1="670" y1="153" x2="698" y2="153" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#fsm-arr)" />
-      <line x1="846" y1="153" x2="874" y2="153" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#fsm-arr)" />
-      <line x1="988" y1="153" x2="1016" y2="153" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#fsm-arr)" />
-
-      <path d="M 380 108 L 380 68 L 462 68 L 462 106" className={`${s.flowLive} ${s.flowPacketLive}`} markerEnd="url(#fsm-arr)" />
-      <text x="421" y="59" textAnchor="middle" fontSize="10.2" fontWeight="600" className={s.svgAccentText}>
-        probe · explain · reframe · repeat · wait
-      </text>
-
-      <text x="773" y="205" textAnchor="middle" fontSize="10" className={s.svgMuted}>≤ 3 topics · stop after 2 empty</text>
-      <text x="773" y="219" textAnchor="middle" fontSize="10" className={s.svgMuted}>≤ 3 follow-ups / topic</text>
-
-      <path d="M 24 252 L 1061 252 L 1061 188" className={s.flowWarn} markerEnd="url(#fsm-arr-warn)" />
-      <text x="530" y="270" textAnchor="middle" fontSize="10.6" fontWeight="600" className={s.svgWarnText}>
-        &quot;stop&quot; or remaining ≤ 0 s from any phase → Closing (timeout on help/repeat never skips)
-      </text>
-
-      <rect x="24" y="290" width="1080" height="80" rx="10" className={s.svgStrip} />
-      <text x="44" y="313" fontSize="11.2" fontWeight="600" className={s.svgText} letterSpacing="0.03em">
-        PER-QUESTION LIMITS (ENFORCED IN engine.py)
-      </text>
-      <text x="44" y="335" fontSize="11" className={s.svgMuted}>
-        Follow-ups: max 2 (stopped after 2 dry answers or &lt; 30 s left)   ·   Hints (explain): max 1 per question
-      </text>
-      <text x="44" y="355" fontSize="11" className={s.svgMuted}>
-        Reframe: max 1 per question (core text unchanged)   ·   Repeats: 2nd reads question + skip offer, 3rd advances   ·   New question needs ≥ 45 s
+      {/* Global exit rail */}
+      <path d="M 20 212 H 1002 V 154" className={s.wireWarn} markerEnd="url(#fsm-w)" />
+      <text x="506" y="230" textAnchor="middle" fontSize="10.4" className={s.svgReport}>
+        &ldquo;stop&rdquo; or remaining ≤ 0 s from any phase → Closing (timeout on help/repeat never skips)
       </text>
     </svg>
   );
 }
 
 export function AdkAgentTreeDiagram() {
-  const nodes = [
-    { x: 30, label: "warmup", sub: "mic check & intro" },
-    { x: 196, label: "explain_reframe", sub: "hints & analogies" },
-    { x: 362, label: "core", sub: "rubric & probes" },
-    { x: 528, label: "explore", sub: "unscored strengths" },
-    { x: 694, label: "wrap_up", sub: "final corrections" },
+  const agents = [
+    { x: 28, name: "warmup", sub: "mic check & intro" },
+    { x: 184, name: "explain_reframe", sub: "hints & analogies" },
+    { x: 340, name: "core", sub: "rubric & probes" },
+    { x: 496, name: "explore", sub: "unscored topics" },
+    { x: 652, name: "wrap_up", sub: "final corrections" },
   ];
 
   return (
     <svg
       className={s.diagram}
-      style={{ minWidth: 960 }}
-      viewBox="0 0 1120 340"
+      style={{ minWidth: 900 }}
+      viewBox="0 0 1052 288"
       role="img"
       aria-labelledby="adk-title adk-desc"
     >
       <title id="adk-title">Google ADK agent tree and background adapter</title>
       <desc id="adk-desc">
-        Runner wraps App with TurnTracePlugin and root InterviewerAgent(BaseAgent). pre_route runs inside
-        _run_async_impl and either emits an instant zero-LLM event or delegates to one of five LlmAgent
-        sub-agents (warmup, explain_reframe, core, explore, wrap_up) sharing before_model_callback,
-        after_model_callback, output_key, and output_schema on Gemini. Separately after the intro finishes,
-        a background QuestionAdapter LlmAgent adapts Q2 onward on the writer model chain with anti-leak checks.
+        ADK Runner wraps App with TurnTracePlugin and root InterviewerAgent(BaseAgent). pre_route runs deterministically
+        and delegates to at most one of five LlmAgent sub-agents sharing callbacks and output_schema on Gemini.
+        Separately off the live voice path, QuestionAdapter adapts Q2 onward after the introduction finishes.
       </desc>
       <defs>
-        <marker id="adk-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerLive} />
+        <marker id="adk-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkLive} />
         </marker>
-        <marker id="adk-arr-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerReport} />
+        <marker id="adk-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkAdapter} />
         </marker>
       </defs>
 
-      {/* Runner / App container */}
-      <rect x="16" y="18" width="844" height="304" rx="14" className={s.svgFrame} />
-      <text x="34" y="42" fontSize="11" fontWeight="600" className={s.svgMuted} letterSpacing="0.06em">
-        ADK RUNNER · APP + TURNTRACEPLUGIN (≤ 1 LLM CALL / TURN)
+      {/* Live runner container */}
+      <rect x="14" y="12" width="796" height="264" rx="10" className={s.vmFrame} />
+      <text x="30" y="34" fontSize="10.2" fontWeight="600" letterSpacing="0.08em" className={s.svgMuted}>
+        LIVE RUNNER · APP + TURNTRACEPLUGIN (≤ 1 LLM CALL / TURN)
       </text>
 
-      {/* Root agent */}
-      <g className={s.svgNode}>
-        <rect x="278" y="60" width="320" height="62" rx="10" className={s.svgPanelAccent} />
-        <text x="438" y="87" textAnchor="middle" fontSize="13.5" fontWeight="600" className={s.svgText}>InterviewerAgent (BaseAgent)</text>
-        <text x="438" y="106" textAnchor="middle" fontSize="10.8" className={s.svgAccentText}>pre_route() in 0 ms → instant Event OR 1 sub-agent</text>
-      </g>
+      {/* Root */}
+      <rect x="262" y="50" width="300" height="58" rx="8" className={s.boxAccent} />
+      <text x="412" y="75" textAnchor="middle" fontSize="13" fontWeight="600" className={s.svgInk}>
+        InterviewerAgent (BaseAgent)
+      </text>
+      <text x="412" y="94" textAnchor="middle" fontSize="10.4" className={s.svgAccent}>
+        pre_route() → instant Event or 1 sub-agent
+      </text>
 
-      {/* Sub-agent fan-out */}
-      {nodes.map((n) => (
-        <g key={n.label} className={s.svgNode}>
-          <path d={`M 438 122 L 438 148 L ${n.x + 73} 148 L ${n.x + 73} 164`} className={s.flowLive} markerEnd="url(#adk-arr)" />
-          <rect x={n.x} y="166" width="146" height="60" rx="10" className={s.svgPanel} />
-          <text x={n.x + 73} y="192" textAnchor="middle" fontSize="12.2" fontWeight="600" className={s.svgText}>{n.label}</text>
-          <text x={n.x + 73} y="210" textAnchor="middle" fontSize="10.3" className={s.svgMuted}>{n.sub}</text>
+      {/* Fan-out */}
+      {agents.map((a) => (
+        <g key={a.name}>
+          <path d={`M 412 108 V 128 H ${a.x + 70} V 146`} className={s.wireLive} markerEnd="url(#adk-l)" />
+          <rect x={a.x} y="148" width="140" height="54" rx="8" className={s.boxBase} />
+          <text x={a.x + 70} y="172" textAnchor="middle" fontSize="11.6" fontWeight="600" className={s.svgInk}>
+            {a.name}
+          </text>
+          <text x={a.x + 70} y="189" textAnchor="middle" fontSize="10" className={s.svgMuted}>
+            {a.sub}
+          </text>
         </g>
       ))}
 
-      {/* Shared callbacks bar */}
-      <rect x="30" y="246" width="810" height="58" rx="10" className={s.svgStrip} />
-      <text x="435" y="270" textAnchor="middle" fontSize="11.2" fontWeight="600" className={s.svgText}>
-        Shared ADK lifecycle on every phase LlmAgent
-      </text>
-      <text x="435" y="289" textAnchor="middle" fontSize="10.4" className={s.svgMuted}>
-        InstructionProvider (static rules only) · before_model_callback (cap bg + clock check) · after_model_callback (parse + backup failover) · output_schema
+      {/* Lifecycle bar */}
+      <rect x="28" y="218" width="764" height="42" rx="6" className={s.laneHead} />
+      <text x="410" y="243" textAnchor="middle" fontSize="10.5" className={s.svgMuted}>
+        Static InstructionProvider · before_model_callback · after_model_callback (backup failover) · output_schema (Gemini)
       </text>
 
-      {/* Separate Background QuestionAdapter */}
-      <rect x="884" y="18" width="220" height="304" rx="14" className={s.svgFrame} />
-      <text x="902" y="42" fontSize="11" fontWeight="600" className={s.svgMuted} letterSpacing="0.06em">
+      {/* Off-path QuestionAdapter */}
+      <rect x="832" y="12" width="206" height="264" rx="10" className={s.vmFrame} />
+      <text x="848" y="34" fontSize="10.2" fontWeight="600" letterSpacing="0.08em" className={s.svgMuted}>
         OFF VOICE PATH
       </text>
-      <g className={s.svgNode}>
-        <rect x="904" y="72" width="180" height="72" rx="10" className={s.svgPanelReport} />
-        <text x="994" y="102" textAnchor="middle" fontSize="12.8" fontWeight="600" className={s.svgText}>QuestionAdapter</text>
-        <text x="994" y="121" textAnchor="middle" fontSize="10.4" className={s.svgMuted}>LlmAgent · output_schema</text>
-        <text x="994" y="135" textAnchor="middle" fontSize="10.2" className={s.svgReportText}>writer model chain</text>
-      </g>
-      <line x1="994" y1="144" x2="994" y2="176" className={`${s.flowReport} ${s.flowPacketReport}`} markerEnd="url(#adk-arr-r)" />
-      <rect x="904" y="178" width="180" height="126" rx="10" className={s.svgStrip} />
-      <text x="994" y="201" textAnchor="middle" fontSize="11" fontWeight="600" className={s.svgText}>Adapts Q2+ after intro</text>
-      <text x="994" y="220" textAnchor="middle" fontSize="10.2" className={s.svgMuted}>English · ≤ 30 words · 1 ?</text>
-      <text x="994" y="237" textAnchor="middle" fontSize="10.2" className={s.svgMuted}>No leaked rubric terms</text>
-      <text x="994" y="254" textAnchor="middle" fontSize="10.2" className={s.svgMuted}>No familiarity questions</text>
-      <text x="994" y="271" textAnchor="middle" fontSize="10.2" className={s.svgMuted}>Only applies &gt; current idx</text>
-      <text x="994" y="290" textAnchor="middle" fontSize="10" className={s.svgGoodText}>Saved as asked_as · 0 ms live</text>
+      <rect x="850" y="58" width="170" height="66" rx="8" className={s.boxReport} />
+      <text x="935" y="86" textAnchor="middle" fontSize="12.6" fontWeight="600" className={s.svgInk}>
+        QuestionAdapter
+      </text>
+      <text x="935" y="104" textAnchor="middle" fontSize="10.2" className={s.svgMuted}>
+        LlmAgent · writer models
+      </text>
+
+      <line x1="935" y1="124" x2="935" y2="152" className={s.wireAdapter} markerEnd="url(#adk-r)" />
+
+      <rect x="850" y="154" width="170" height="106" rx="8" className={s.laneHead} />
+      <text x="935" y="177" textAnchor="middle" fontSize="10.8" fontWeight="600" className={s.svgInk}>
+        Adapts Q2+ after intro
+      </text>
+      <text x="935" y="196" textAnchor="middle" fontSize="10" className={s.svgMuted}>English · ≤ 30 words · 1 ?</text>
+      <text x="935" y="213" textAnchor="middle" fontSize="10" className={s.svgMuted}>No leaked rubric terms</text>
+      <text x="935" y="230" textAnchor="middle" fontSize="10" className={s.svgMuted}>Only applies &gt; current idx</text>
+      <text x="935" y="248" textAnchor="middle" fontSize="10" className={s.svgAccent}>0 ms live latency</text>
     </svg>
   );
 }
 
 export function EvaluationPipelineDiagram() {
-  const boxes = [
-    { x: 20, w: 128, title: "Call ends", sub: "Postgres pending" },
-    { x: 174, w: 128, title: "API dispatcher", sub: "leases row → Redis" },
-    { x: 328, w: 132, title: "Celery worker", sub: "≤ 3 attempts" },
-    { x: 486, w: 146, title: "Scope filter", sub: "common role only" },
-    { x: 658, w: 158, title: "Verify & 2nd pass", sub: "quotes + skipped pts" },
-    { x: 842, w: 132, title: "Mark hints", sub: "(After hint.) tag" },
-    { x: 1000, w: 104, title: "Review", sub: "human decides" },
+  const stages = [
+    { x: 20, title: "Call ends", sub: "Postgres pending" },
+    { x: 230, title: "Lease & enqueue", sub: "SKIP LOCKED → Redis" },
+    { x: 440, title: "Celery worker", sub: "common role · ≤ 3 tries" },
+    { x: 650, title: "Quote & 2nd pass", sub: "verbatim + skipped pts" },
+    { x: 860, title: "Human review", sub: "Advance / Reject" },
   ];
 
   return (
     <svg
       className={s.diagram}
-      style={{ minWidth: 960 }}
-      viewBox="0 0 1124 210"
+      style={{ minWidth: 820 }}
+      viewBox="0 0 1052 132"
       role="img"
       aria-labelledby="eval-title eval-desc"
     >
-      <title id="eval-title">Post-interview evaluation pipeline</title>
+      <title id="eval-title">Post-call evaluation pipeline</title>
       <desc id="eval-desc">
-        After the call ends, Postgres marks the report pending. The API dispatcher leases the row and sends the
-        interview ID to Redis. A Celery worker runs up to 3 attempts, keeping only common role turns (excluding
-        resume, stretch and explore turns). Each rubric point receives supported, partial, incorrect or unresolved.
-        Quotes are checked verbatim against candidate turns, skipped points get a second reading from a different model,
-        and answers following a hint are marked. A human recruiter makes the Advance or Reject decision.
+        Five sequential stages: Call ends marks the report pending in Postgres, the dispatcher leases the row and
+        enqueues it into Redis, Celery evaluates only common role criteria with up to 3 retries, quotes are checked
+        verbatim with a second reading for skipped points, and a human recruiter records the final decision.
       </desc>
       <defs>
-        <marker id="ev-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" className={s.markerReport} />
+        <marker id="ev-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" className={s.mkReport} />
         </marker>
       </defs>
 
-      {boxes.map((b, i) => (
-        <g key={b.title} className={s.svgNode}>
+      {stages.map((st, i) => (
+        <g key={st.title}>
           <rect
-            x={b.x}
-            y="42"
-            width={b.w}
+            x={st.x}
+            y="26"
+            width="172"
             height="72"
-            rx="10"
-            className={i === boxes.length - 1 ? s.svgPanelAccent : s.svgPanelReport}
+            rx="8"
+            className={i === stages.length - 1 ? s.boxAccent : s.boxReport}
           />
-          <text x={b.x + b.w / 2} y="73" textAnchor="middle" fontSize="12.2" fontWeight="600" className={s.svgText}>
-            {b.title}
+          <text x={st.x + 86} y="57" textAnchor="middle" fontSize="12.4" fontWeight="600" className={s.svgInk}>
+            {st.title}
           </text>
-          <text x={b.x + b.w / 2} y="92" textAnchor="middle" fontSize="10.4" className={s.svgMuted}>
-            {b.sub}
+          <text x={st.x + 86} y="76" textAnchor="middle" fontSize="10.4" className={s.svgMuted}>
+            {st.sub}
           </text>
-          {i < boxes.length - 1 && (
+          {i < stages.length - 1 && (
             <line
-              x1={b.x + b.w}
-              y1="78"
-              x2={boxes[i + 1].x - 2}
-              y2="78"
-              className={`${s.flowReport} ${s.flowPacketReport}`}
-              markerEnd="url(#ev-arr)"
+              x1={st.x + 172}
+              y1="62"
+              x2={stages[i + 1].x - 2}
+              y2="62"
+              className={s.wireReport}
+              markerEnd="url(#ev-r)"
             />
           )}
         </g>
       ))}
-
-      <rect x="20" y="138" width="1084" height="50" rx="8" className={s.svgStrip} />
-      <text x="40" y="160" fontSize="11" className={s.svgMuted}>
-        Excluded from common score: intro · resume (section) · optional stretch · explore (x1–x3)  →  shown separately as unscored context
-      </text>
-      <text x="40" y="177" fontSize="11" className={s.svgMuted}>
-        Point verdicts: supported · partial · incorrect · unresolved (&quot;I don&apos;t know&quot; is unresolved, never incorrect)
-      </text>
     </svg>
   );
 }

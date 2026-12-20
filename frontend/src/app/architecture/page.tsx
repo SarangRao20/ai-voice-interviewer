@@ -1,438 +1,348 @@
+import Link from "next/link";
 import { Brand } from "@/components/workspace/Identity";
 import { ThemeToggle } from "@/components/workspace/ThemeToggle";
-import { InteractiveSystemMap, SectionNav } from "./ArchitectureClient";
+import { ArchitectureToc, RouterTable, SystemMapSection } from "./ArchitectureClient";
+import {
+  DISRUPTIONS,
+  ENGINE_LIMITS,
+  FAIRNESS_RULES,
+  LATENCY_STAGES,
+  SCALE_ROWS,
+  STACK_ROWS,
+  THESIS_FACTS,
+  TRADEOFFS,
+} from "./data";
 import {
   AdkAgentTreeDiagram,
   EvaluationPipelineDiagram,
   OneTurnSequenceDiagram,
   StateMachineDiagram,
-  SystemMapDiagram,
 } from "./diagrams";
 import s from "./architecture.module.css";
 
 export const metadata = { title: "Architecture · AI Voice Interviewer" };
-
-const KEY_METRICS = [
-  { value: "32 ms", label: "16 kHz PCM frames" },
-  { value: "250 ms", label: "STT silence close" },
-  { value: "≤ 1 call", label: "LLM calls per turn" },
-  { value: "4.0 s", label: "Live agent budget" },
-  { value: "13 min", label: "STT socket renewal" },
-  { value: "≤ 3 tries", label: "Report worker retries" },
-];
 
 export default function Architecture() {
   return (
     <main className={s.page}>
       <header className={s.nav}>
         <Brand />
-        <ThemeToggle />
+        <div className={s.navActions}>
+          <Link href="/" className={s.backLink}>← Home</Link>
+          <ThemeToggle />
+        </div>
       </header>
 
-      <section className={s.hero}>
-        <h1>System architecture</h1>
+      <div className={s.hero}>
+        <p className={s.eyebrow}>Technical reference</p>
+        <h1>How the interviewer runs.</h1>
         <p className={s.lead}>
-          AI Voice Interviewer conducts structured first-round voice interviews through a deterministic
-          state machine paired with single-call Google ADK phase agents. After the call, a background
-          worker verifies every rubric finding against exact candidate quotes so a human recruiter can
-          decide with confidence.
+          A deterministic Python state machine paired with single-call Google ADK phase agents keeps live voice
+          turns fast and predictable. After the call, a background worker verifies every rubric claim against exact
+          candidate quotes before a human recruiter decides.
         </p>
-        <div className={s.metricsStrip} aria-label="Key system timings and limits">
-          {KEY_METRICS.map((m) => (
-            <div key={m.label} className={s.metric}>
-              <div className={s.metricValue}>{m.value}</div>
-              <div className={s.metricLabel}>{m.label}</div>
+
+        <dl className={s.factsBar} aria-label="Headline system facts">
+          {THESIS_FACTS.map((fact) => (
+            <div key={fact.label} className={s.fact}>
+              <dt>{fact.value}</dt>
+              <dd>{fact.label}</dd>
             </div>
           ))}
-        </div>
-      </section>
+        </dl>
+      </div>
 
-      <SectionNav />
+      <div className={s.layout}>
+        <aside className={s.rail}>
+          <ArchitectureToc />
+        </aside>
 
-      {/* 1. System map */}
-      <section id="sec-map" className={s.section} aria-labelledby="h-map">
-        <div className={s.sectionHead}>
-          <h2 id="h-map">System map</h2>
-          <span className={s.stepNum}>01 · Topology</span>
-        </div>
-        <InteractiveSystemMap>
-          <SystemMapDiagram />
-        </InteractiveSystemMap>
-      </section>
+        <div className={s.content}>
+          {/* 1. System map */}
+          <section id="map" className={s.section} aria-labelledby="h-map">
+            <h2>System map</h2>
+            <p className={s.prose}>
+              All core services run inside a single Docker Compose VM behind Caddy, with PostgreSQL as the sole
+              source of truth for turn checkpoints and verified evidence. External providers handle streaming speech
+              and language generation behind circular per-model key rotation.
+            </p>
+            <SystemMapSection />
+          </section>
 
-      {/* 2. One turn end to end */}
-      <section id="sec-turn" className={s.section} aria-labelledby="h-turn">
-        <div className={s.sectionHead}>
-          <h2 id="h-turn">One turn, end to end</h2>
-          <span className={s.stepNum}>02 · Live path</span>
-        </div>
-        <figure className={s.figure}>
-          <div className={s.figBar}>
-            <span className={s.figTitle}>11 steps from microphone frame to streamed reply</span>
-            <span className={s.legend}>1 LLM call max per turn · 4 s budget</span>
-          </div>
-          <div className={s.scrollFrame} tabIndex={0} role="region" aria-label="Scrollable one-turn sequence diagram">
-            <OneTurnSequenceDiagram />
-          </div>
-          <figcaption className={s.caption}>
-            Notice the speculative draft overlaps the 0.8–3.5 s turn-end wait, and deterministic pre-routing skips the model entirely on clear control requests.
-          </figcaption>
-        </figure>
-      </section>
+          {/* 2. Anatomy of a turn */}
+          <section id="turn" className={s.section} aria-labelledby="h-turn">
+            <h2>Anatomy of one turn</h2>
+            <p className={s.prose}>
+              Microphone audio arrives continuously, while reply latency depends on separating the short serial path
+              from the adaptive pause that lets candidates finish speaking. A speculative draft runs concurrently with
+              that wait window so clear answers feel immediate.
+            </p>
 
-      {/* 3. Interview state machine */}
-      <section id="sec-fsm" className={s.section} aria-labelledby="h-fsm">
-        <div className={s.sectionHead}>
-          <h2 id="h-fsm">Interview state machine</h2>
-          <span className={s.stepNum}>03 · Control plane</span>
-        </div>
-        <figure className={s.figure}>
-          <div className={s.figBar}>
-            <span className={s.figTitle}>Phases, transitions and engine limits</span>
-            <span className={s.legend}>Owned by pure Python in engine.py</span>
-          </div>
-          <div className={s.scrollFrame} tabIndex={0} role="region" aria-label="Scrollable interview state machine diagram">
-            <StateMachineDiagram />
-          </div>
-          <figcaption className={s.caption}>
-            Notice the model never controls the clock, question order or probe caps—plain code enforces every boundary and preserves core rubric text.
-          </figcaption>
-        </figure>
-      </section>
+            <div className={s.latencyBox} role="region" aria-label="Proportional turn latency breakdown">
+              <div className={s.latencyHeader}>
+                <span>Where time goes on a typical spoken turn</span>
+                <span className={s.latencyMeta}>0.4 s neutral filler · 4.0 s ceiling</span>
+              </div>
+              <div className={s.latencyTrack} aria-hidden="true">
+                {LATENCY_STAGES.map((stage) => (
+                  <div
+                    key={stage.label}
+                    style={{ flexGrow: stage.flex }}
+                    className={
+                      stage.kind === "overlap"
+                        ? s.segOverlap
+                        : stage.kind === "guard"
+                          ? s.segGuard
+                          : s.segSerial
+                    }
+                  >
+                    <span>{stage.timing}</span>
+                  </div>
+                ))}
+              </div>
+              <ul className={s.latencyLegend}>
+                {LATENCY_STAGES.map((stage) => (
+                  <li key={stage.label}>
+                    <strong>{stage.label}</strong>
+                    <span className={s.timingInline}>{stage.timing}</span>
+                    <p>{stage.detail}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
 
-      {/* 4. ADK Agent Tree */}
-      <section id="sec-adk" className={s.section} aria-labelledby="h-adk">
-        <div className={s.sectionHead}>
-          <h2 id="h-adk">Google ADK agent tree</h2>
-          <span className={s.stepNum}>04 · Orchestration</span>
-        </div>
-        <p className={s.sectionNote}>
-          <code>InterviewerAgent(BaseAgent)</code> runs routing inside <code>_run_async_impl</code>,
-          keeps candidate speech strictly in the user message via static <code>InstructionProvider</code>,
-          records per-turn metrics via <code>TurnTracePlugin</code>, and uses <code>output_schema=Observation</code>{" "}
-          on Gemini while Groq keeps <code>response_format=json_object</code>.
-        </p>
-        <figure className={s.figure}>
-          <div className={s.figBar}>
-            <span className={s.figTitle}>Live tree (left) and asynchronous QuestionAdapter (right)</span>
-            <span className={s.legend}>google-adk 2.17.1</span>
-          </div>
-          <div className={s.scrollFrame} tabIndex={0} role="region" aria-label="Scrollable ADK agent tree diagram">
-            <AdkAgentTreeDiagram />
-          </div>
-          <figcaption className={s.caption}>
-            Notice Q1 is spoken immediately after the introduction; QuestionAdapter runs asynchronously on writer models to tailor Q2 onward with zero live latency.
-          </figcaption>
-        </figure>
-      </section>
+            <figure className={s.figure}>
+              <div className={s.figBar}>
+                <span className={s.figTitle}>Sequence from microphone frame to reply audio</span>
+                <span className={s.figMeta}>10 steps · TurnTracePlugin logs each reply</span>
+              </div>
+              <div className={s.scrollFrame} tabIndex={0} role="region" aria-label="Scrollable turn sequence diagram">
+                <OneTurnSequenceDiagram />
+              </div>
+            </figure>
+          </section>
 
-      {/* 5. Router and phase nodes */}
-      <section id="sec-router" className={s.section} aria-labelledby="h-router">
-        <div className={s.sectionHead}>
-          <h2 id="h-router">Router and phase nodes</h2>
-          <span className={s.stepNum}>05 · Turn dispatch</span>
-        </div>
-        <p className={s.sectionNote}>
-          When a turn mixes skip wording with a request to repeat or explain, the clarity request always wins.
-        </p>
-        <div className={s.tableWrap} tabIndex={0} role="region" aria-label="Scrollable router and phase node table">
-          <table className={s.table}>
-            <thead>
-              <tr>
-                <th>Candidate says</th>
-                <th>Route</th>
-                <th>Node / code path</th>
-                <th>What happens</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>&ldquo;Hello.&rdquo; at mic check</td>
-                <td><span className={`${s.badge} ${s.badgeLive}`}>greeting</span></td>
-                <td><code>warmup</code></td>
-                <td>Confirms audio and asks the introduction instead of saying &ldquo;take your time.&rdquo;</td>
-              </tr>
-              <tr>
-                <td>&ldquo;Yes, I can hear you clearly.&rdquo; arriving late</td>
-                <td><span className={`${s.badge} ${s.badgeNeutral}`}>late_hearing (0 ms)</span></td>
-                <td><code>Action.REPEAT</code></td>
-                <td>No LLM call. Re-asks the intro with varied wording rather than skipping into Q1.</td>
-              </tr>
-              <tr>
-                <td>&ldquo;Can you start the interview again?&rdquo;</td>
-                <td><span className={`${s.badge} ${s.badgeNeutral}`}>restart (0 ms)</span></td>
-                <td><code>Action.RESTART</code></td>
-                <td>Resets mic check once early in the call; the original interview clock keeps running.</td>
-              </tr>
-              <tr>
-                <td>&ldquo;अगला। Can you repeat this question? I didn&apos;t get it.&rdquo;</td>
-                <td><span className={`${s.badge} ${s.badgeWarn}`}>clarify</span></td>
-                <td><code>explain_reframe</code></td>
-                <td>Clarity beats &ldquo;अगला&rdquo; (next). Simplifies wording instead of skipping or ending.</td>
-              </tr>
-              <tr>
-                <td>&ldquo;Can you explain it slightly?&rdquo; / &ldquo;guide me out&rdquo;</td>
-                <td><span className={`${s.badge} ${s.badgeWarn}`}>help</span></td>
-                <td><code>explain_reframe</code></td>
-                <td>Gives 1 plain-English hint; a 2nd request moves on cleanly. Timeout falls back to <code>REPEAT</code> (no hint spent).</td>
-              </tr>
-              <tr>
-                <td>&ldquo;I have never built a URL shortener.&rdquo;</td>
-                <td><span className={`${s.badge} ${s.badgeWarn}`}>domain_mismatch</span></td>
-                <td><code>explain_reframe</code></td>
-                <td>Reframes the same concept once using the candidate&apos;s background; core rubric text stays intact.</td>
-              </tr>
-              <tr>
-                <td>&ldquo;Let me explain the flow. First the token…&rdquo;</td>
-                <td><span className={`${s.badge} ${s.badgeLive}`}>answer (no hijack)</span></td>
-                <td><code>core</code></td>
-                <td>Graded as a normal answer—never diverted to a hint even though it contains &ldquo;explain.&rdquo;</td>
-              </tr>
-              <tr>
-                <td>&ldquo;I work on agentic AI and RAG pipelines.&rdquo;</td>
-                <td><span className={`${s.badge} ${s.badgeLive}`}>explore</span></td>
-                <td><code>explore</code></td>
-                <td>Unscored conversation after role questions (≤ 3 topics, stops after 2 empty topics).</td>
-              </tr>
-              <tr>
-                <td>Final thoughts after exploration</td>
-                <td><span className={`${s.badge} ${s.badgeNeutral}`}>wrap_up</span></td>
-                <td><code>wrap_up</code></td>
-                <td>Accepts corrections to earlier answers before closing with no new probes.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+          {/* 3. State machine */}
+          <section id="state" className={s.section} aria-labelledby="h-state">
+            <h2>Interview state machine</h2>
+            <p className={s.prose}>
+              The model proposes natural wording and observations; pure Python in <code>engine.py</code> owns the
+              clock, question order, phase boundaries, and fairness caps. Every core rubric question stays intact
+              unless explicitly reframed once.
+            </p>
 
-      {/* 6. Evaluation pipeline */}
-      <section id="sec-eval" className={s.section} aria-labelledby="h-eval">
-        <div className={s.sectionHead}>
-          <h2 id="h-eval">Evaluation pipeline</h2>
-          <span className={s.stepNum}>06 · Post-call worker</span>
-        </div>
-        <figure className={s.figure}>
-          <div className={s.figBar}>
-            <span className={s.figTitle}>Asynchronous scoring and quote verification</span>
-            <span className={s.legend}>Redis → Celery worker → PostgreSQL</span>
-          </div>
-          <div className={s.scrollFrame} tabIndex={0} role="region" aria-label="Scrollable evaluation pipeline diagram">
-            <EvaluationPipelineDiagram />
-          </div>
-          <figcaption className={s.caption}>
-            Notice resume, stretch and explore answers never alter the common rubric score, and skipped points get a second reading from a different model.
-          </figcaption>
-        </figure>
-        <div className={s.threeCol} style={{ marginTop: "1rem" }}>
-          <article className={s.card}>
-            <h3>Evidence &amp; summary</h3>
-            <p>Shows the evaluator&apos;s summary, rubric point coverage, and verbatim quotes linked straight to the transcript.</p>
-          </article>
-          <article className={s.card}>
-            <h3>Context &amp; traces</h3>
-            <p>Displays <code>Asked as:</code> rewrites, hint/reframe/skip flags, unscored strengths quotes, and per-reply node/model/ms traces.</p>
-          </article>
-          <article className={s.card}>
-            <h3>Human decision</h3>
-            <p>No numeric hire score is computed. A recruiter records Advance or Reject with a written reason; the system never decides.</p>
-          </article>
-        </div>
-      </section>
+            <figure className={s.figure}>
+              <div className={s.figBar}>
+                <span className={s.figTitle}>Phases and control transitions</span>
+                <span className={s.figMeta}>backend/app/interview/engine.py</span>
+              </div>
+              <div className={s.scrollFrame} tabIndex={0} role="region" aria-label="Scrollable state machine diagram">
+                <StateMachineDiagram />
+              </div>
+            </figure>
 
-      {/* 7. Disruptions & failure modes */}
-      <section id="sec-resilience" className={s.section} aria-labelledby="h-resilience">
-        <div className={s.sectionHead}>
-          <h2 id="h-resilience">Real-world disruptions &amp; recovery</h2>
-          <span className={s.stepNum}>07 · Resilience</span>
-        </div>
-        <div className={s.tableWrap} tabIndex={0} role="region" aria-label="Scrollable disruption matrix">
-          <table className={s.table}>
-            <thead>
-              <tr>
-                <th>Disruption</th>
-                <th>What the system does</th>
-                <th>Guarantee / limit</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Candidate speaks over interviewer</td>
-                <td>Browser ducks volume within ~0.2 s; server cancels reply at 0.6 s of speech or real words.</td>
-                <td>Coughs and backchannels (&ldquo;hmm&rdquo;, &ldquo;haan&rdquo;) do not cut questions short.</td>
-              </tr>
-              <tr>
-                <td>Tab refresh or server redeploy</td>
-                <td>Every turn is checkpointed as JSONB. New socket claims ownership via <code>connection_id</code>.</td>
-                <td>Resumes same question &amp; original deadline. Untranscribed audio mid-drop can be lost.</td>
-              </tr>
-              <tr>
-                <td>Gnani STT 15-min session cap</td>
-                <td>Session renews cleanly at 13 min right after a transcript segment.</td>
-                <td>Interviews up to 60 min continue without manual reconnects.</td>
-              </tr>
-              <tr>
-                <td>Provider 401 / 403 / 429 rate limits</td>
-                <td>Circular round-robin rotates across all configured Groq &amp; Gemini keys per model (60 s / 600 s cooldown).</td>
-                <td>Shared across live calls, report worker and QuestionAdapter.</td>
-              </tr>
-              <tr>
-                <td>Model returns garbage JSON</td>
-                <td><code>after_model_callback</code> flags <code>TURN_INVALID</code> so backup models run immediately.</td>
-                <td><code>safe_fallback</code> fires only after every configured model fails.</td>
-              </tr>
-              <tr>
-                <td>All models time out on help/repeat</td>
-                <td>Falls back to <code>Action.REPEAT</code> with <code>evaluation_pending=True</code>.</td>
-                <td>Never skips a candidate asking for help and never spends hint quota on a timeout.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+            <dl className={s.ledger} aria-label="Per-question limits enforced by engine.py">
+              {ENGINE_LIMITS.map((limit) => (
+                <div key={limit.name} className={s.ledgerItem}>
+                  <dt>
+                    <span>{limit.name}</span>
+                    <code>{limit.value}</code>
+                  </dt>
+                  <dd>{limit.detail}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
 
-      {/* 8. Fairness and trust */}
-      <section id="sec-fairness" className={s.section} aria-labelledby="h-fairness">
-        <div className={s.sectionHead}>
-          <h2 id="h-fairness">Fairness and trust</h2>
-          <span className={s.stepNum}>08 · Guardrails</span>
-        </div>
-        <ul className={s.list}>
-          <li>
-            <strong>Explicit consent before audio</strong>
-            Candidates see that they are speaking with an AI, how audio is used, and that a person decides before any microphone frames leave the browser.
-          </li>
-          <li>
-            <strong>Hidden rubric &amp; comparable core</strong>
-            Expected points are never sent to the candidate. Every candidate for a role faces the same core criteria and time/probe limits.
-          </li>
-          <li>
-            <strong>Untrusted-data wrapping</strong>
-            Candidate speech stays inside <code>&lt;candidate&gt;</code> tags in the user message (never the system instruction), so prompt injections have no effect.
-          </li>
-          <li>
-            <strong>Verbatim quote verification</strong>
-            Findings survive only when their quote appears word for word in a candidate turn without nearby negation.
-          </li>
-          <li>
-            <strong>No penalty for style or silence</strong>
-            Confidence, accent, grammar and speech speed are not scored. &ldquo;I don&apos;t know&rdquo; stays unresolved, never incorrect.
-          </li>
-          <li>
-            <strong>Hint &amp; adaptation transparency</strong>
-            Answers after a hint carry <code>(After hint.)</code>, and adapted questions show <code>Asked as:</code> next to the original text for both evaluator and reviewer.
-          </li>
-        </ul>
-      </section>
+          {/* 4. ADK agent tree */}
+          <section id="adk" className={s.section} aria-labelledby="h-adk">
+            <h2>Google ADK agent tree</h2>
+            <p className={s.prose}>
+              <code>InterviewerAgent(BaseAgent)</code> runs deterministic routing inside <code>_run_async_impl</code>,
+              keeps candidate speech isolated in the user message via static <code>InstructionProvider</code> rules, and
+              records node, model, latency, tokens, and fallbacks through <code>TurnTracePlugin</code>. Gemini enforces{" "}
+              <code>output_schema=Observation</code> natively while Groq keeps <code>response_format=json_object</code>.
+            </p>
 
-      {/* 9. Scale to 10,000+ concurrent */}
-      <section id="sec-scale" className={s.section} aria-labelledby="h-scale">
-        <div className={s.sectionHead}>
-          <h2 id="h-scale">Path to 10,000+ concurrent interviews</h2>
-          <span className={s.stepNum}>09 · Scale</span>
-        </div>
-        <div className={s.tableWrap} tabIndex={0} role="region" aria-label="Scrollable scale readiness table">
-          <table className={s.table}>
-            <thead>
-              <tr>
-                <th>Layer</th>
-                <th>Implemented today (1 VM)</th>
-                <th>Required at 10,000+ concurrent</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>FastAPI voice pods</td>
-                <td>Stateless per turn; Postgres owns checkpoints; <code>connection_id</code> fencing.</td>
-                <td>Horizontal replicas behind a sticky WebSocket load balancer.</td>
-              </tr>
-              <tr>
-                <td>PostgreSQL</td>
-                <td><code>asyncpg</code> pool (<code>max_size=10</code>) with JSONB turn checkpoints.</td>
-                <td>PgBouncer transaction pooling + read replica for recruiter review queries.</td>
-              </tr>
-              <tr>
-                <td>Redis &amp; Celery</td>
-                <td>Queue + sessions + CV cache; single report worker with <code>SKIP LOCKED</code> leases.</td>
-                <td>Autoscaled Celery worker pool decoupled from live audio pods.</td>
-              </tr>
-              <tr>
-                <td>Speech &amp; LLM providers</td>
-                <td>Circular round-robin key rotation per model with cross-provider fallback.</td>
-                <td>Enterprise Gnani socket quotas &amp; raised Groq/Gemini TPM/RPM limits.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p className={s.callout}>
-          <strong>Honest limit:</strong> Current deployment runs on a single VM with Docker Compose and has <strong>not been load tested</strong>. Real concurrency limits are governed by Gnani concurrent-socket quotas and LLM rate limits, not FastAPI routing overhead.
-        </p>
-      </section>
+            <figure className={s.figure}>
+              <div className={s.figBar}>
+                <span className={s.figTitle}>Live phase agents vs. background question adapter</span>
+                <span className={s.figMeta}>google-adk 2.17.1</span>
+              </div>
+              <div className={s.scrollFrame} tabIndex={0} role="region" aria-label="Scrollable ADK agent tree diagram">
+                <AdkAgentTreeDiagram />
+              </div>
+              <figcaption className={s.figFoot}>
+                Q1 is asked immediately after the introduction finishes. <code>QuestionAdapter</code> rewrites Q2+ on
+                the writer model chain so adaptation adds zero latency to live turns.
+              </figcaption>
+            </figure>
+          </section>
 
-      {/* 10. Tech stack */}
-      <section id="sec-stack" className={s.section} aria-labelledby="h-stack">
-        <div className={s.sectionHead}>
-          <h2 id="h-stack">Tech stack</h2>
-          <span className={s.stepNum}>10 · Choices</span>
-        </div>
-        <div className={s.tableWrap} tabIndex={0} role="region" aria-label="Scrollable tech stack table">
-          <table className={s.table}>
-            <thead>
-              <tr>
-                <th>Layer</th>
-                <th>Choice</th>
-                <th>Why</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Frontend</td>
-                <td>Next.js 16, React 19, TypeScript, CSS modules</td>
-                <td>App Router splits public candidate links, recruiter pages and review views with shared theme tokens.</td>
-              </tr>
-              <tr>
-                <td>Backend</td>
-                <td>Python 3.13, FastAPI, asyncpg</td>
-                <td>Native asyncio handles concurrent WebSocket audio streams, STT/TTS sockets and fast Postgres checkpoints.</td>
-              </tr>
-              <tr>
-                <td>Agent framework</td>
-                <td>Google ADK 2.17.1</td>
-                <td>Runs the live <code>InterviewerAgent</code> tree, callbacks, <code>TurnTracePlugin</code>, background <code>QuestionAdapter</code> and tool-backed evaluator.</td>
-              </tr>
-              <tr>
-                <td>Live LLMs</td>
-                <td>Qwen 3.8 27B → gpt-oss 120B/20B (Groq) → Gemini 3.1 Flash-Lite</td>
-                <td>Qwen gave the fastest spoken replies (~0.84 s median in replay tests) with circular key rotation and fallback.</td>
-              </tr>
-              <tr>
-                <td>Report &amp; adapter LLMs</td>
-                <td>Gemini 3.1 Flash-Lite → Groq fallback</td>
-                <td>Handles structured tool calls and schema output cleanly off the live voice path.</td>
-              </tr>
-              <tr>
-                <td>Speech</td>
-                <td>Gnani streaming STT (<code>prisma-v3.0</code>, <code>indic-auto</code>) &amp; TTS (<code>timbre-v3.0</code>, <code>Sunaina</code>)</td>
-                <td><code>indic-auto</code> handles Hindi–English mixing without dropping segments; TTS streams raw PCM faster than real time.</td>
-              </tr>
-              <tr>
-                <td>Data &amp; queue</td>
-                <td>PostgreSQL, Redis, Celery</td>
-                <td>Postgres stores durable JSONB checkpoints and evidence; Redis backs sessions, login limits, resume cache and report delivery.</td>
-              </tr>
-              <tr>
-                <td>Auth &amp; deploy</td>
-                <td>Argon2, HTTP-only cookies, Docker Compose, Caddy</td>
-                <td>Simple single-VM deployment with automatic HTTPS and no third-party auth dependency.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+          {/* 5. Turn routing */}
+          <section id="router" className={s.section} aria-labelledby="h-router">
+            <h2>Turn routing</h2>
+            <p className={s.prose}>
+              Clear control requests execute deterministically in 0 ms without touching an LLM. When a turn mixes skip
+              wording with a request to repeat or clarify, the clarity request always wins.
+            </p>
+            <RouterTable />
+          </section>
 
-      <p className={s.footerNote}>
-        Live calls run one ADK phase agent per turn with checkpoint-rebuilt state; Q1 uses the original
-        question immediately after the intro, while <code>QuestionAdapter</code> adapts Q2+ asynchronously.
-      </p>
+          {/* 6. Evaluation & fairness */}
+          <section id="evaluation" className={s.section} aria-labelledby="h-evaluation">
+            <h2>Evaluation &amp; fairness</h2>
+            <p className={s.prose}>
+              Post-call grading runs asynchronously in Celery so live voice pods stay isolated. Only common role
+              questions affect rubric coverage — introductions, resume follow-ups, stretch answers, and explored
+              strengths appear separately as unscored context.
+            </p>
+
+            <figure className={s.figure}>
+              <div className={s.figBar}>
+                <span className={s.figTitle}>Asynchronous scoring and quote verification</span>
+                <span className={s.figMeta}>Redis → Celery → PostgreSQL</span>
+              </div>
+              <div className={s.scrollFrame} tabIndex={0} role="region" aria-label="Scrollable evaluation pipeline diagram">
+                <EvaluationPipelineDiagram />
+              </div>
+            </figure>
+
+            <div className={s.evidenceSample}>
+              <div className={s.evidenceLabel}>
+                <span className={s.badgeGood}>supported</span>
+                <span>Verbatim check example</span>
+              </div>
+              <blockquote className={s.spokenQuote}>
+                “After checking the JWT signature,{" "}
+                <mark>we query the current role version in Redis so a revoked admin loses access right away</mark>.”
+              </blockquote>
+              <p className={s.evidenceFoot}>
+                Point verdicts are <code>supported</code>, <code>partial</code>, <code>incorrect</code>, or{" "}
+                <code>unresolved</code>. Missing evidence carries no negative rating, and saying{" "}
+                <span className={s.spokenInline}>“I don’t know”</span> stays <code>unresolved</code>.
+              </p>
+            </div>
+
+            <dl className={s.rulesList}>
+              {FAIRNESS_RULES.map((rule) => (
+                <div key={rule.title} className={s.ruleRow}>
+                  <dt>{rule.title}</dt>
+                  <dd>{rule.detail}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          {/* 7. Design decisions */}
+          <section id="decisions" className={s.section} aria-labelledby="h-decisions">
+            <h2>Design decisions</h2>
+            <p className={s.prose}>
+              A few deliberate trade-offs shape the architecture more than any library choice.
+            </p>
+            <div className={s.tradeoffs}>
+              {TRADEOFFS.map((item) => (
+                <article key={item.question} className={s.tradeoff}>
+                  <h3>{item.question}</h3>
+                  <p>{item.answer}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {/* 8. Disruptions & scale */}
+          <section id="resilience" className={s.section} aria-labelledby="h-resilience">
+            <h2>Disruptions &amp; scale</h2>
+            <p className={s.prose}>
+              Real interviews involve interruptions, refreshes, flaky provider limits, and malformed model outputs.
+              Each failure mode degrades toward keeping the candidate heard rather than dropping or skipping them.
+            </p>
+
+            <h3 className={s.subHeading}>Failure handling matrix</h3>
+            <div className={s.tableWrap} tabIndex={0} role="region" aria-label="Scrollable disruption handling table">
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th>Disruption</th>
+                    <th>System response</th>
+                    <th>Guarantee / limit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {DISRUPTIONS.map((row) => (
+                    <tr key={row.event}>
+                      <td className={s.strongCell}>{row.event}</td>
+                      <td>{row.response}</td>
+                      <td>{row.guarantee}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <h3 className={s.subHeading}>Path to 10,000+ concurrent interviews</h3>
+            <div className={s.tableWrap} tabIndex={0} role="region" aria-label="Scrollable scale readiness table">
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th>Layer</th>
+                    <th>Today (1 VM)</th>
+                    <th>At 10,000+ concurrent</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {SCALE_ROWS.map((row) => (
+                    <tr key={row.layer}>
+                      <td className={s.strongCell}>{row.layer}</td>
+                      <td>{row.today}</td>
+                      <td>{row.future}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className={s.honestNote}>
+              <strong>Honest limit:</strong> The current deployment runs on a single VM with Docker Compose and has{" "}
+              <strong>not been load tested</strong>. Practical concurrency ceilings are governed by Gnani socket quotas
+              and Groq/Gemini TPM/RPM limits rather than FastAPI routing overhead.
+            </p>
+          </section>
+
+          {/* 9. Tech stack */}
+          <section id="stack" className={s.section} aria-labelledby="h-stack">
+            <h2>Tech stack</h2>
+            <div className={s.tableWrap} tabIndex={0} role="region" aria-label="Scrollable tech stack table">
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th>Layer</th>
+                    <th>Choice</th>
+                    <th>Why</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {STACK_ROWS.map((row) => (
+                    <tr key={row.layer}>
+                      <td className={s.strongCell}>{row.layer}</td>
+                      <td>{row.choice}</td>
+                      <td>{row.why}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <footer className={s.footer}>
+            <p>
+              Every timing, cap, and model order on this page reflects the active codebase configuration in{" "}
+              <code>backend/app/config.py</code>, <code>engine.py</code>, <code>turn_taking.py</code>, and{" "}
+              <code>keys.py</code>.
+            </p>
+            <Link href="/recruiter">Open recruiter workspace →</Link>
+          </footer>
+        </div>
+      </div>
     </main>
   );
 }
