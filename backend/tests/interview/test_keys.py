@@ -8,6 +8,16 @@ from app.interview import keys, llm
 @pytest.fixture(autouse=True)
 def rested():
     keys._resting.clear()
+    keys._cursors.clear()
+
+
+def test_circular_round_robin_spreads_requests_across_healthy_keys():
+    assert keys.ready(["k1", "k2"], "m") == ["k1", "k2"]
+    assert keys.ready(["k1", "k2"], "m") == ["k2", "k1"]
+    assert keys.ready(["k1", "k2"], "m") == ["k1", "k2"]
+    # Separate cursor per model.
+    assert keys.ready(["g1", "g2"], "gemini") == ["g1", "g2"]
+    assert keys.ready(["g1", "g2"], "gemini") == ["g2", "g1"]
 
 
 def test_a_limited_key_rests_for_one_model_only():

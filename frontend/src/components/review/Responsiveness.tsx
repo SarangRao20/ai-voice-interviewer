@@ -1,5 +1,6 @@
 import type { Responsiveness as Summary } from "@/lib/types";
 import { LATENCY_STAGES, formatSeconds } from "@/lib/latency";
+import { formatClock } from "@/lib/time";
 import styles from "./review.module.css";
 
 /** How quickly the interviewer replied, and which stage the time went to. */
@@ -28,6 +29,17 @@ export function Responsiveness({ summary }: { summary: Summary }) {
           </li>
         ))}
       </ol>
+      {!!summary.traces?.length && (
+        <ul aria-label="Per-turn agent trace" style={{ listStyle: "none", padding: 0, marginTop: "0.75rem", display: "grid", gap: "0.3rem", fontSize: "0.82rem", color: "var(--muted)" }}>
+          {summary.traces.map((trace, index) => (
+            <li key={`${trace.at}-${index}`}>
+              {formatClock(trace.at)} · {trace.node || "agent"} · {trace.routerHit ? "router (0 LLM)" : trace.model || "fallback"} · {formatSeconds(trace.modelMs)}
+              {trace.fallback ? " · fallback" : ""}
+              {trace.tokens != null ? ` · ${trace.tokens} tok` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

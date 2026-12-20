@@ -1,15 +1,27 @@
 """Focused single-call Google ADK phase nodes for the live interviewer.
 
-Each turn routes deterministically (0 ms) to exactly ONE node based on the checkpointed
-dialogue phase and pre-routing hint. Prompts stay short and specific so the model sounds
-human, respects candidate requests, and finishes within the voice latency budget.
+Each turn routes deterministically (0 ms) inside `InterviewerAgent(BaseAgent)` to exactly ONE
+phase `LlmAgent`. `InstructionProvider` returns only the static phase rules; candidate speech
+stays strictly in the user message (`Content`) to preserve prompt-injection hygiene.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from google.adk.agents import LlmAgent
+from google.adk.agents.readonly_context import ReadonlyContext
+from google.adk.models.base_llm import BaseLlm
+from google.adk.models.google_llm import Gemini
+
+from app.interview.assessment import Observation
+from app.interview.callbacks import (
+    OBSERVATION_KEY,
+    after_model_callback,
+    before_model_callback,
+)
 from app.interview.domain import Progress, Script, Turn
+from app.interview.gemini import LIVE_CONFIG
 from app.interview.prompt import (
     COMMON_RULES,
     JSON_SHAPE,
@@ -139,6 +151,35 @@ NODES: dict[NodeName, NodeSpec] = {
 }
 
 
+def _instruction_provider(spec: NodeSpec):
+    """Return static phase rules only—candidate speech stays in the user Content message."""
+
+    def provide(_ctx: ReadonlyContext) -> str:
+        return spec.instruction
+
+    return provide
+
+
+def build_phase_agents(model: BaseLlm) -> list[LlmAgent]:
+    """Build the 5 ADK phase sub-agents bound to one model instance."""
+    # Enable native ADK output_schema on Gemini models; Groq keeps response_format=json_object in llm.py.
+    schema = Observation if isinstance(model, Gemini) else None
+    return [
+        LlmAgent(
+            name=f"interviewer_{spec.name}",
+            model=model,
+            instruction=_instruction_provider(spec),
+            include_contents="none",
+            output_key=OBSERVATION_KEY,
+            output_schema=schema,
+            before_model_callback=before_model_callback,
+            after_model_callback=after_model_callback,
+            generate_content_config=LIVE_CONFIG,
+        )
+        for spec in NODES.values()
+    ]
+
+
 def select_node(progress: Progress, pre_intent: PreIntent | None = None) -> NodeName:
     """Pick the single ADK node that handles this turn."""
     if progress.wrapping_up:
@@ -178,10 +219,11 @@ def render_node_context(
             if pre_intent == "domain_mismatch"
             else "Candidate asked for explanation/clarification. Respond directly to what they asked; do NOT skip."
         )
+        bg = render_background(script, progress)
         return "\n".join([
             mode,
             *render_question_block(script, progress, remaining_seconds),
-            *(["Candidate background:", *render_background(script, progress)] if render_background(script, progress) else []),
+            *(["Candidate background:", *bg] if bg else []),
             "",
             "Conversation on this question:",
             *render_numbered(transcript),

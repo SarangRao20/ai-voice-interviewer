@@ -80,35 +80,57 @@ interviews consistent between candidates and hard to talk your way around.
 - **Same bar for everyone.** Core questions keep the same expected points and relative order for every
   candidate of a role. The clock and the question order belong to the engine
   ([`engine.py`](backend/app/interview/engine.py)), not the model.
-- **Like a real interview.** The interviewer welcomes the candidate, waits until they are ready, asks
-  for a short introduction, then goes through experience, projects and the role's own topics, saying
-  when it moves to the next part. The introduction is stored in the transcript but never scored or probed.
+- **Like a real interview.** The interviewer welcomes the candidate, checks audio, asks for a short
+  introduction, runs through role questions (and optional resume questions), then spends remaining time
+  exploring the candidate's stated strengths (unscored, at least 90 s left, up to 3 topics, stopping after
+  2 empty topics) before a brief wrap-up (at least 60 s left) and closing. The introduction and explore
+  turns are saved in the transcript but never scored.
+- **One ADK agent tree per turn.** `InterviewerAgent(BaseAgent)` wraps five focused `LlmAgent`
+  sub-agents (`warmup`, `explain_reframe`, `core`, `explore` and `wrap_up`). Routing runs inside
+  ADK (`pre_route()`, 0 ms) and answers greetings/late-hearing/restarts/repeats without calling a model;
+  otherwise it delegates to exactly one sub-agent (strictly one LLM call per turn, 4 s budget).
+  `before_model_callback` keeps candidate speech strictly in the user message and handles clock expiry;
+  `after_model_callback` parses, validates and marks invalid output so backup models run before
+  `safe_fallback`. `TurnTracePlugin` records `node`, `model`, `modelMs`, `tokens`, `routerHit` and
+  `fallback` on every reply, shown on the review page. Gemini uses `output_schema=Observation` while
+  Groq keeps `response_format=json_object`.
+- **Background question adaptation (Q2 onward).** After the introduction finishes, a separate
+  `QuestionAdapter` `LlmAgent` runs off the voice path on the writer model chain (`ADAPT_QUESTIONS=true`)
+  to rephrase upcoming core questions into the candidate's domain without changing the rubric or leaking
+  expected points. Q1 is spoken immediately; adapted text applies only to questions after the current
+  index when it finishes, and the review/report show *"Asked as: …"* alongside the original question.
 - **Follows up while there is something left to settle.** After each answer the model reports, with
   quotes, which of the recruiter's points are supported, only claimed (*"I used caching"*) or wrong.
-  The next follow-up starts from the candidate's own words: why they chose it, then how, then what changes under a new
-  condition. It stops when every point is shown and one harder what-if has been asked, or when two
-  answers in a row add nothing. The engine allows up to two follow-ups per question. Clarification requests do not count as answers.
-- **Speaks English only.** Candidates can answer in English, Hindi or both. A line the model writes
-  in another language is dropped before it reaches the voice.
+  The next follow-up starts from the candidate's own words. It stops when every point is shown and one
+  harder what-if has been asked, or when two answers in a row add nothing. The engine allows up to two
+  follow-ups per question. Clarification requests do not count as answers.
+- **Hints, reframes and non-answers.** *"Explain it"* or *"guide me"* gets one plain-English hint per
+  question without revealing the answer; a second request moves on kindly. Saying you never built that
+  kind of system gets one background-adapted reframe while keeping the core question text unchanged.
+  *"That was easy"* gets asked for proof, and *"I don't know"* gets a varied gentle push-back on core
+  questions (never in explore). Neither is scored as incorrect, and a model timeout on a help or repeat
+  request falls back to `REPEAT` without spending a hint.
+- **Speaks English only.** Candidates can answer in English, Hindi or both. Lines written in another
+  language or bare keyword fragments (like *"role assigned"*) are dropped before speech.
 - **Time for every question.** A follow-up is only allowed if enough time remains for it *and* for the
   questions not yet asked. A second follow-up needs those later questions to keep most of their share.
 - **Knows when you are done talking.** The speech recogniser closes a segment after 250 ms of silence,
   so answers arrive in pieces. [`turn_taking.py`](backend/app/voice/turn_taking.py) waits 0.8 s after
   a short answer that sounds finished, 2 s after a long one, 2.5 s after a fragment of a few words and
-  3.5 s after one that ends on *"and"*, *"so"*, *"um"*, *"aur"* or *"toh"*. It never ends a turn while the recogniser reports speech it has not transcribed yet.
+  3.5 s after one that ends on *"and"*, *"so"*, *"um"*, *"aur"*, *"toh"*, an incomplete clause or *"…"*.
+  It never ends a turn while the recogniser reports speech it has not transcribed yet.
 - **Technical words.** The recogniser is given the role's and resume's names plus common technical
   terms as `keyterms`. On one recording it heard *"a cash was never evicted"* without them and
   *"cache"* with them. Turns that are only *"umm"* are ignored.
 - **Models with a fallback.** Qwen on Groq runs the live conversation, gpt-oss on Groq takes over when it
   cannot and writes the questions for a role or resume, and Gemini writes the analysis
-  ([how they were chosen](docs/providers.md)). Speech in both directions is Gnani's.
-- **Interruptions and repeats.** Speaking over the interviewer lowers its voice within about 0.2 s.
-  The rest of the reply is cancelled once that speech lasts 0.6 s or turns out to hold words, so a cough
-  or a *"hmm"* does not cut a question in half. *"Can you repeat the question?"* is handled by code, so
-  it works even if the model is slow.
-- **Non-answers are challenged.** *"That was easy"* gets asked for proof, and *"I don't know"* gets an
-  easier question on the same topic. Neither is scored as a wrong answer, and a second empty answer
-  moves on.
+  ([how they were chosen](docs/providers.md)). Speech in both directions is Gnani's. Spare API keys
+  rotate per model on 401/403/429 responses.
+- **Interruptions, repeats and restarts.** Speaking over the interviewer lowers its voice within about
+  0.2 s. The rest of the reply is cancelled once that speech lasts 0.6 s or turns out to hold words, so a
+  cough or a *"hmm"* does not cut a question in half. Explicit repeats work even without the model: the
+  second repeat reads the question again and offers to skip, and a third request moves on. One early
+  restart request resets the mic check while the interview clock keeps running.
 - **Refreshes and redeploys.** Every turn is saved in Postgres with the question, probe count and
   deadline. If the tab refreshes or the server restarts mid-interview, the candidate reconnects to
   the same question with the original time left, and no answer is recorded twice.
@@ -158,7 +180,8 @@ flowchart LR
         API[FastAPI<br/>backend]
     end
     PG[(PostgreSQL<br/>roles, transcripts,<br/>checkpoints, decisions)]
-    RD[(Redis<br/>sessions,<br/>sign-in limits)]
+    RD[(Redis<br/>sessions, rate limits,<br/>report queue, CV cache)]
+    CW[Celery worker<br/>report evaluation]
     STT[Gnani STT<br/>streaming]
     TTS[Gnani TTS<br/>streaming]
     LLM[Groq and Gemini<br/>via Google ADK]
@@ -169,6 +192,9 @@ flowchart LR
     Caddy -- /api, /ws --> API
     API --> PG
     API --> RD
+    RD --> CW
+    CW --> LLM
+    CW --> PG
     API <--> STT
     API <--> TTS
     API --> LLM
@@ -181,21 +207,21 @@ sequenceDiagram
     participant B as Browser
     participant S as Session (FastAPI)
     participant STT as Gnani STT
-    participant M as Model (ADK)
+    participant R as Router & ADK
     participant E as Engine (code)
     participant TTS as Gnani TTS
 
-    B->>S: microphone frames
-    S->>STT: 32 ms frames
+    B->>S: 16 kHz PCM in 32 ms frames
+    S->>STT: 1024 B frames (250 ms silence close)
     STT-->>S: transcript segment
-    S->>M: interpret the answer so far (starts immediately)
+    S->>R: pre_route() (0 ms) + speculative draft
     Note over S: turn wait: 0.8 to 3.5 s, by how the speech ends
-    M-->>S: supported points, quotes, suggested move
-    S->>E: verified findings + time left
-    E-->>S: probe, next question, repeat or end
-    S->>S: save turn and progress to Postgres
+    R-->>S: 1 ADK phase node (≤ 4 s) or instant hit
+    S->>E: verified findings + time left + limits
+    E-->>S: probe, explain, reframe, repeat, wait, next or end
+    S->>S: clean reply, save turn and progress to Postgres
     S->>TTS: reply text (or prepared audio)
-    TTS-->>B: streamed audio
+    TTS-->>B: streamed audio (0.4 s filler, 0.6 s barge-in)
 ```
 
 **Scaling.** Each call lives in one backend process, but nothing about it is only in memory: progress

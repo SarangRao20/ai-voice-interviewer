@@ -22,6 +22,8 @@ from dataclasses import asdict, replace
 from statistics import median
 from typing import Protocol
 
+from app.config import settings
+from app.interview import adapter as question_adapter
 from app.interview import engine
 from app.interview.domain import Action, Progress, Proposal, Script, Turn
 from app.voice import turn_taking
@@ -114,6 +116,7 @@ class InterviewSession:
         elapsed: float = 0,
         script_audio: ScriptAudio | None = None,
         barge_in_after: float = BARGE_IN_AFTER_SECONDS,
+        adapt: Callable[..., Awaitable[dict[str, str]]] | None = None,
     ):
         self._script = script
         # Lines whose audio may be kept for reuse. Agent-written lines are spoken once and not cached.
@@ -143,8 +146,8 @@ class InterviewSession:
         self._assessments = state.get("assessments", {})
         self._closing = state.get("closing", False)
         self._segments: list[str] = []
-        self._draft: asyncio.Task[Proposal] | None = None
-        self._pending_proposals: set[asyncio.Task[Proposal]] = set()
+        self._draft: asyncio.Task[tuple[Proposal, dict | None]] | None = None
+        self._pending_proposals: set[asyncio.Task[tuple[Proposal, dict | None]]] = set()
         self._merge_timer: asyncio.TimerHandle | None = None
         self._heard_at = 0.0
         # Utterances the recogniser has started but not transcribed. A segment's transcript often arrives
@@ -157,6 +160,8 @@ class InterviewSession:
         self._hold = False
         self._done_at: float | None = None
         self._turn_task: asyncio.Task | None = None
+        self._adapt_task: asyncio.Task | None = None
+        self._adapt = adapt or question_adapter.adapt_questions
         self._reply_id = 0
         self._interrupted_reply = 0
         self._barge_in_after = barge_in_after
@@ -290,10 +295,13 @@ class InterviewSession:
         tasks = list(self._pending_proposals)
         if self._turn_task:
             tasks.append(self._turn_task)
+        if self._adapt_task:
+            tasks.append(self._adapt_task)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         self._draft = None
+        self._adapt_task = None
 
     async def end(self) -> None:
         await self.close()
@@ -390,10 +398,14 @@ class InterviewSession:
         current = self._question_id()
         return [Turn(row["speaker"], row["text"]) for row in self._records if row["question"] == current]
 
-    async def _propose(self, turns: list[Turn]) -> Proposal:
+    async def _propose(self, turns: list[Turn]) -> tuple[Proposal, dict | None]:
         remaining = self._script.duration_seconds - (self._clock() - self._started_at)
         script = replace(self._paced_script(), earlier=self._earlier())
-        return await self._proposer.propose(script, self._progress, turns, remaining)
+        propose_with_trace = getattr(self._proposer, "propose_with_trace", None)
+        if callable(propose_with_trace):
+            return await propose_with_trace(script, self._progress, turns, remaining)
+        proposal = await self._proposer.propose(script, self._progress, turns, remaining)
+        return proposal, None
 
     def _paced_script(self) -> Script:
         """Rebuild pace from checkpointed timestamps, excluding warm-up and follow-ups."""
@@ -434,7 +446,7 @@ class InterviewSession:
 
         question = self._script.questions[self._progress.question_index]
         rows = [row for row in self._records if row["question"] == self._question_id()]
-        proposal = await self._await_proposal(
+        proposal, trace = await self._await_proposal(
             draft or asyncio.create_task(self._propose(self._question_turns()))
         )
         # If the candidate started speaking during mic check and their transcript arrived after the
@@ -470,10 +482,21 @@ class InterviewSession:
             for finding in proposal.findings:
                 found[finding["point"]] = {**finding, "turnId": rows[finding["turn"] - 1]["id"]}
             self._assessments[question.id] = [found[point] for point in sorted(found)]
+        was_introducing = self._progress.introducing
+        prev_index = self._progress.question_index
         decision = engine.next_move(self._paced_script(), self._progress, proposal, self._clock() - self._started_at)
         self._progress = decision.progress
         self._closing = decision.action is Action.END
-        # Recorded as spoken: keep fairness metadata (hint/reframed/stretch/intent) for the review.
+        # Kick off background adaptation for Q2+ once the introduction finishes (off the voice path).
+        if (
+            was_introducing
+            and not self._progress.introducing
+            and not self._closing
+            and settings.adapt_questions
+            and self._adapt_task is None
+        ):
+            self._start_adaptation()
+        # Recorded as spoken: keep fairness metadata (hint/reframed/stretch/intent/askedAs) for review.
         metadata: dict = {}
         if decision.action is Action.PROBE:
             metadata = {"followUp": True, "depth": proposal.depth, "stretch": decision.progress.stretched}
@@ -481,8 +504,14 @@ class InterviewSession:
             metadata = {"hint": True}
         elif decision.action is Action.REFRAME:
             metadata = {"reframed": True}
+        elif decision.action is Action.NEXT_QUESTION and not self._progress.exploring and not self._progress.wrapping_up:
+            moved_q = self._script.questions[self._progress.question_index]
+            if self._progress.question_index != prev_index and moved_q.id in self._progress.asked_as:
+                metadata["askedAs"] = self._progress.asked_as[moved_q.id]
         if proposal.intent:
             metadata["intent"] = proposal.intent
+        if trace:
+            metadata["trace"] = trace
         await self._record(Turn("interviewer", f"{decision.lead} {decision.say}".strip()), **metadata)
         reply = self._records[-1]
         if decision.action in (Action.NEXT_QUESTION, Action.PROBE, Action.EXPLAIN, Action.REFRAME, Action.RESTART):
@@ -500,7 +529,45 @@ class InterviewSession:
         else:
             await self._listen()
 
-    async def _await_proposal(self, proposal: asyncio.Task[Proposal]) -> Proposal:
+    def _start_adaptation(self) -> None:
+        """Adapt upcoming core questions (strictly after current index) in the background."""
+        upcoming = [
+            q for i, q in enumerate(self._script.questions)
+            if i > self._progress.question_index and not q.section
+        ]
+        parts = [
+            self._progress.candidate_summary,
+            ", ".join(self._progress.strengths),
+            self._script.profile,
+        ]
+        background = " | ".join(part.strip() for part in parts if part.strip())
+        if not upcoming or not background:
+            return
+        self._adapt_task = asyncio.create_task(self._run_adaptation(upcoming, background))
+
+    async def _run_adaptation(self, upcoming: list, background: str) -> None:
+        try:
+            adapted = await self._adapt(upcoming, background)
+            if not adapted or self._ended or self._closing:
+                return
+            # Apply ONLY to questions strictly after the current question_index when it lands.
+            eligible_ids = {
+                q.id for i, q in enumerate(self._script.questions)
+                if i > self._progress.question_index and not q.section
+            }
+            fresh = {qid: text for qid, text in adapted.items() if qid in eligible_ids}
+            if not fresh:
+                return
+            self._progress = replace(self._progress, asked_as={**self._progress.asked_as, **fresh})
+            await self._persist()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.warning("background question adaptation failed", exc_info=True)
+
+    async def _await_proposal(
+        self, proposal: asyncio.Task[tuple[Proposal, dict | None]]
+    ) -> tuple[Proposal, dict | None]:
         try:
             done, _ = await asyncio.wait({proposal}, timeout=self._filler_after)
             if not done:

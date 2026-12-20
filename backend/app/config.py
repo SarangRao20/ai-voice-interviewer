@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     analysis_models: str = ""
     # A slow model reply would stall the conversation, so past this the interview moves on.
     agent_timeout_seconds: float = 4.0
+    # Rewrite upcoming core questions (Q2+) into the candidate's domain in the background after intro.
+    adapt_questions: bool = True
 
     # Where candidates open invite links.
     app_url: str = "http://localhost:3000"

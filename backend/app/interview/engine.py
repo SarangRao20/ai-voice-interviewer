@@ -119,7 +119,7 @@ def scripted_lines(script: Script) -> list[str]:
     return first + later + ([WRAP_UP] if script.warm_up else []) + [CLOSING]
 
 
-def _next_question_line(script: Script, index: int) -> str:
+def _next_question_line(script: Script, index: int, text: str | None = None) -> str:
     question = script.questions[index]
     if question.section != script.questions[index - 1].section:
         lead = SECTION_LINES[question.section]
@@ -127,7 +127,7 @@ def _next_question_line(script: Script, index: int) -> str:
         lead = LAST_ROLE_TRANSITION if script.warm_up else LAST_TRANSITION
     else:
         lead = TRANSITIONS[(index - 1) % len(TRANSITIONS)]
-    return f"{lead} {question.text}".strip()
+    return f"{lead} {text or question.text}".strip()
 
 
 def _pick_unused(pool: tuple[str, ...], used: list[str]) -> str:
@@ -310,11 +310,16 @@ def _next_move(script: Script, progress: Progress, proposal: Proposal, elapsed_s
         case Action.NEXT_QUESTION:
             index = progress.question_index + 1
             question = script.questions[index]
-            progress = progress.next_question(index, question.text)
+            asked_text = (
+                progress.asked_as.get(question.id, question.text)
+                if not question.section
+                else question.text
+            )
+            progress = progress.next_question(index, asked_text)
             calm = REASSURANCE if proposal.nervous else ""
             if proposal.bridge and question.section == script.questions[index - 1].section:
-                return Decision(action, question.text, progress, overridden, f"{calm} {proposal.bridge}".strip())
-            return Decision(action, _next_question_line(script, index), progress, overridden, calm or proposal.bridge)
+                return Decision(action, asked_text, progress, overridden, f"{calm} {proposal.bridge}".strip())
+            return Decision(action, _next_question_line(script, index, asked_text), progress, overridden, calm or proposal.bridge)
         case Action.END:
             if (
                 script.warm_up

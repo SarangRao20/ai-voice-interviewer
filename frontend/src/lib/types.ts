@@ -41,6 +41,15 @@ export interface Latency {
 
 export type LatencyStage = Exclude<keyof Latency, "totalMs">;
 
+export interface TurnTrace {
+  node: string;
+  model: string | null;
+  modelMs: number;
+  tokens: number | null;
+  routerHit: boolean;
+  fallback: boolean;
+}
+
 export interface Turn {
   id: string;
   speaker: Speaker;
@@ -51,6 +60,8 @@ export interface Turn {
   intent?: string;
   /** Interviewer replies only, when the reply was heard. */
   latency?: Latency;
+  /** Interviewer replies only: ADK node/model execution trace. */
+  trace?: TurnTrace;
 }
 
 export interface Responsiveness {
@@ -59,6 +70,7 @@ export interface Responsiveness {
   slowestMs: number;
   /** Median of each stage. */
   stagesMs: Record<LatencyStage, number>;
+  traces?: (TurnTrace & { at: number; totalMs?: number | null })[];
 }
 
 export interface Evidence {
@@ -74,6 +86,7 @@ export interface CriterionResult {
   hintUsed?: boolean;
   reframed?: boolean;
   skipped?: boolean;
+  askedAs?: string | null;
   advancedQuestions?: (Evidence & { depth: string })[];
   id: string;
   name: string;

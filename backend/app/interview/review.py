@@ -80,8 +80,22 @@ def criterion(question, findings, turns, final=True, failed=False, gaps=None):
 
 
 def responsiveness(turns: list[dict]) -> dict | None:
-    """How quickly the interviewer answered: median and slowest reply, and where the median time went."""
+    """How quickly the interviewer answered: median and slowest reply, stages, and per-turn trace."""
     measured = [turn["latency"] for turn in turns if turn.get("latency")]
+    traced = [
+        {
+            "at": turn.get("at", 0),
+            "node": (turn.get("trace") or {}).get("node", ""),
+            "model": (turn.get("trace") or {}).get("model"),
+            "modelMs": (turn.get("trace") or {}).get("modelMs", 0),
+            "tokens": (turn.get("trace") or {}).get("tokens"),
+            "routerHit": bool((turn.get("trace") or {}).get("routerHit")),
+            "fallback": bool((turn.get("trace") or {}).get("fallback")),
+            "totalMs": (turn.get("latency") or {}).get("totalMs"),
+        }
+        for turn in turns
+        if turn.get("speaker") == "interviewer" and turn.get("trace")
+    ]
     if not measured:
         return None
     totals = [latency["totalMs"] for latency in measured]
@@ -92,6 +106,7 @@ def responsiveness(turns: list[dict]) -> dict | None:
         "stagesMs": {
             stage: round(median(latency[stage] for latency in measured)) for stage in LATENCY_STAGES
         },
+        **({"traces": traced} if traced else {}),
     }
 
 
@@ -157,11 +172,13 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
                 points=[], reasoning="Supplemental context only",
                 evidence=[{"turnId": t["id"], "quote": t["text"]} for t in group if t["speaker"] == "candidate"],
             )
+        asked_as = next((t["askedAs"] for t in group if t.get("askedAs")), None)
         criteria.append(rated | {
             "note": (read or {}).get("notes", {}).get(question["id"]),
             "hintUsed": any(t.get("hint") for t in group),
             "reframed": any(t.get("reframed") for t in group),
             "skipped": any(t.get("skipped") for t in group),
+            "askedAs": asked_as if asked_as and asked_as != question["text"] else None,
             "advancedQuestions": [
                 {"turnId": t["id"], "quote": t["text"], "depth": t.get("depth", "application")}
                 for t in group if t.get("stretch")

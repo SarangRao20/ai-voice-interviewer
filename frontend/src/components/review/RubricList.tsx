@@ -51,6 +51,9 @@ export function RubricList({ review, selected, onSelect }: Props) {
       {review.criteria.map((criterion) => (
         <article key={criterion.id}>
           <h2>{criterion.name}</h2>
+          {criterion.askedAs && (
+            <p><small>Asked as: {criterion.askedAs}</small></p>
+          )}
           {criterion.supplemental ? (
             <>
               <small>Résumé discussion · unscored</small>

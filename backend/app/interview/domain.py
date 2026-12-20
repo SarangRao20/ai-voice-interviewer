@@ -98,6 +98,7 @@ class Progress:
     used_leads: list[str] = field(default_factory=list, compare=False)
     used_lines: list[str] = field(default_factory=list, compare=False)
     question_outcomes: dict[str, str] = field(default_factory=dict, compare=False)
+    asked_as: dict[str, str] = field(default_factory=dict, compare=False)
 
     def next_question(self, index: int, asked: str) -> "Progress":
         """Move to a fresh question while carrying call-wide conversational memory forward."""
@@ -118,6 +119,7 @@ class Progress:
             used_leads=list(self.used_leads),
             used_lines=list(self.used_lines),
             question_outcomes=dict(self.question_outcomes),
+            asked_as=dict(self.asked_as),
         )
 
 

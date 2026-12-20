@@ -1,7 +1,8 @@
-"""Spare API keys. A key that is refused rests for a while and the next one takes the request.
+"""Circular API key rotation with per-model cooldowns.
 
-The rest is per model, because providers count each model's quota on its own. It is kept in this process:
-the web server and the report worker each learn for themselves.
+Healthy keys rotate round-robin per model so traffic spreads evenly across spare keys (e.g. 50/50
+across two keys). Any key returning 401/403/429 rests for its cooldown period before re-entering
+the ring. State is per process (web server and report worker each maintain their own cooldowns).
 """
 
 import time
@@ -12,13 +13,22 @@ REFUSED_SECONDS = 600.0
 REFUSALS = (401, 403, 429)
 
 _resting: dict[tuple[str, str], float] = {}
+_cursors: dict[str, int] = {}
 
 
 def ready(keys: list[str], model: str) -> list[str]:
-    """The keys worth trying, in the listed order. When all are resting, the one that is free soonest."""
+    """Awake keys rotated round-robin for this model; if all rest, the soonest-free key."""
+    if not keys:
+        return []
     now = time.monotonic()
     awake = [key for key in keys if _resting.get((key, model), 0) <= now]
-    return awake or sorted(keys, key=lambda key: _resting.get((key, model), 0))[:1]
+    if not awake:
+        return sorted(keys, key=lambda key: _resting.get((key, model), 0))[:1]
+    if len(awake) == 1:
+        return awake
+    start = _cursors.get(model, 0) % len(awake)
+    _cursors[model] = (start + 1) % len(awake)
+    return awake[start:] + awake[:start]
 
 
 def rest(key: str, model: str, status: int, retry_after: str | None = None) -> None:

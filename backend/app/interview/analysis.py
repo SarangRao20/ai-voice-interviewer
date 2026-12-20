@@ -115,7 +115,14 @@ async def evaluate(questions: list[dict], turns: list[dict]) -> dict:
 def render(questions: list[dict], turns: list[dict]) -> str:
     lines = []
     for question in questions:
-        lines += ["", f"Question {question['id']}: {question['text']}", "Expected points:"]
+        asked_as = next(
+            (t["askedAs"] for t in turns if t["question"] == question["id"] and t.get("askedAs")),
+            None,
+        )
+        lines += ["", f"Question {question['id']}: {question['text']}"]
+        if asked_as and asked_as != question["text"]:
+            lines.append(f"Asked as: {asked_as}")
+        lines.append("Expected points:")
         lines += [f"{i}. {p}" for i, p in enumerate(points_of(question), 1)]
         lines += [
             f"[{turn['id']}] <candidate>{escape(turn['text'])}</candidate>"
