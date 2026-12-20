@@ -1,4 +1,4 @@
-from app.interview.assessment import _checked_intent, _rephrases, expectation_points, substantial
+from app.interview.assessment import _checked_intent, _rephrases, expectation_points, non_answer, substantial
 from app.interview.reading import Finding, rejection
 
 
@@ -15,3 +15,9 @@ def test_clarification_and_duplicate():
     assert _rephrases('What is JWT?', 'What is JWT?')
     assert not _rephrases('What is JWT?', 'What is SQL?')
     assert expectation_points('One\n\n Two ') == ['One','Two']
+
+
+def test_admitting_a_gap_is_not_a_wrong_answer():
+    for said in ("Expiry ke baare mein socha nahi.", "I haven't thought about expiry.", "Iska pata nahi"):
+        assert non_answer(said)
+    assert not non_answer("I set a TTL on the row and a job deletes what has expired.")

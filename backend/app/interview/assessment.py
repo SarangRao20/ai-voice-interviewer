@@ -154,7 +154,9 @@ def interpret(
 
 # Short replies whose meaning is not in doubt, checked in code because the model can misread them.
 BRUSH_OFF = re.compile(r"\b(really|very|so|too|pretty) easy\b|\bit was easy\b|\bwhatever\b|\bnothing much\b", re.IGNORECASE)
-UNSURE = re.compile(r"\bidk\b|\bi (do not|don't) know\b|\bno idea\b|\bpata nahi\b|पता नहीं", re.IGNORECASE)
+UNSURE = re.compile(
+    r"\bidk\b|\bi (do not|don't) know\b|\bno idea\b|\bpata nahi\b|पता नहीं"
+    r"|\bsocha (nahi|nahin)\b|\b(nahi|nahin) socha\b|\b(haven't|have not|didn't|did not|never) thought\b", re.IGNORECASE)
 ASKS_AGAIN = re.compile(r"repeat|again|say that|the question|pardon|sorry|huh|what\?|hear|sunai|phir|dobara|फिर|दोबारा", re.IGNORECASE)
 SHORT_WORDS = 10
 

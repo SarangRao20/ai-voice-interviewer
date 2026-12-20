@@ -17,6 +17,7 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
 from app.config import settings
+from app.interview import keys
 from app.interview.assessment import Observation
 
 log = logging.getLogger(__name__)
@@ -65,19 +66,24 @@ def _reasoning(model: str) -> dict:
 
 
 async def _complete(model: str, system: str, user: str, timeout: float, max_tokens: int, temperature: float) -> str:
-    reply = await _client().post(
-        f"{BASE}/chat/completions",
-        headers={"Authorization": f"Bearer {settings.groq_api_key}"},
-        json={
-            "model": model,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "response_format": {"type": "json_object"},
-            **_reasoning(model),
-        },
-        timeout=timeout,
-    )
+    usable = keys.ready(settings.groq_keys, model) or [""]
+    for key in usable:
+        reply = await _client().post(
+            f"{BASE}/chat/completions",
+            headers={"Authorization": f"Bearer {key}"},
+            json={
+                "model": model,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                "response_format": {"type": "json_object"},
+                **_reasoning(model),
+            },
+            timeout=timeout,
+        )
+        if reply.status_code not in keys.REFUSALS:
+            break
+        keys.rest(key, model, reply.status_code, reply.headers.get("retry-after"))
     reply.raise_for_status()
     found = re.search(r"\{.*\}", reply.json()["choices"][0]["message"]["content"] or "", re.DOTALL)
     if not found:
@@ -87,14 +93,24 @@ async def _complete(model: str, system: str, user: str, timeout: float, max_toke
 
 async def ask(system: str, user: str, timeout: float, max_tokens: int = 900, temperature: float = 0.1) -> str:
     """The JSON object in the reply of the first writer model that answers, as text."""
-    *earlier, last = names(settings.writer_models)
+    text, _ = await ask_with_model(system, user, timeout, max_tokens, temperature)
+    return text
+
+
+async def ask_with_model(
+    system: str, user: str, timeout: float, max_tokens: int, temperature: float = 0.1, *, avoid: str | None = None
+) -> tuple[str, str]:
+    """Return the model that actually answered, preferring a different reviewer when available."""
+    models = sorted(names(settings.writer_models), key=lambda name: name == avoid)
     async with asyncio.timeout(timeout):
-        for model in earlier:
+        for model in models:
             try:
-                return await _complete(model, system, user, timeout, max_tokens, temperature)
+                return await _complete(model, system, user, timeout, max_tokens, temperature), model
             except (httpx.HTTPError, ValueError):
+                if model == models[-1]:
+                    raise
                 log.warning("%s failed, trying the next model", model, exc_info=True)
-        return await _complete(last, system, user, timeout, max_tokens, temperature)
+    raise ValueError("No writer model configured")
 
 
 class GroqLlm(BaseLlm):

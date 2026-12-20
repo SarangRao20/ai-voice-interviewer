@@ -22,8 +22,7 @@ async def lifespan(app: FastAPI):
     app.state.pool = await connect(settings.database_url)
     app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
     models = [llm.GroqLlm(model=name) for name in llm.names(settings.live_models)]
-    if settings.google_api_key:
-        models.append(live_model())
+    models += [live_model(key) for key in settings.google_keys]
     app.state.agent = InterviewAgent(models[0], settings.agent_timeout_seconds, *models[1:])
     app.state.providers = gnani_providers(settings)
     app.state.live_calls = 0

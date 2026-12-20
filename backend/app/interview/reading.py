@@ -15,8 +15,8 @@ class Answer(BaseModel):
 class Finding(BaseModel):
     question: str
     point: int
-    quote: str
-    result: Literal["supported", "partial", "incorrect"]
+    quote: str = ""
+    result: Literal["supported", "partial", "incorrect", "unresolved"]
     reason: str
 
 
@@ -51,10 +51,12 @@ def rejection(item: Finding, questions: list[dict], turns: list[dict]) -> str | 
     points = {question["id"]: len(points_of(question)) for question in questions}
     if not 1 <= item.point <= points.get(item.question, 0):
         return "there is no such question or expected point"
-    if not substantial(item.quote) or non_answer(item.quote):
-        return "the quote is too short or says nothing"
     if not item.reason.strip():
         return "the reason is missing"
+    if item.result == "unresolved":
+        return None
+    if not substantial(item.quote) or non_answer(item.quote):
+        return "the quote is too short or says nothing"
     if not source_turn(item, turns):
         return "the quote is not word for word with complete context. Include the full term and any negation"
     return None

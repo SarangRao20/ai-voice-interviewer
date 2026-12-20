@@ -48,6 +48,6 @@ async def benchmark(cases, judge=evaluate):
 
 
 if __name__ == "__main__":
-    if not (settings.google_api_key or settings.groq_api_key):
+    if not (settings.google_keys or settings.groq_keys):
         raise SystemExit("Configure GOOGLE_API_KEY or GROQ_API_KEY to run the provider benchmark.")
     raise SystemExit(asyncio.run(benchmark(load_cases())))

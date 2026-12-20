@@ -29,7 +29,11 @@ services:
       COOKIE_SECURE: "true"
       GNANI_API_KEY: ${GNANI_API_KEY:?set GNANI_API_KEY in deploy/.env}
       GROQ_API_KEY: ${GROQ_API_KEY:?set GROQ_API_KEY in deploy/.env}
+      GROQ_API_KEY_1: ${GROQ_API_KEY_1:-}
+      GROQ_API_KEY_2: ${GROQ_API_KEY_2:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      GOOGLE_API_KEY_1: ${GOOGLE_API_KEY_1:-}
+      GOOGLE_API_KEY_2: ${GOOGLE_API_KEY_2:-}
       APP_URL: https://${DOMAIN}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

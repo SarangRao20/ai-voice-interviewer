@@ -3,6 +3,10 @@ from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _listed(*keys: str) -> list[str]:
+    return list(dict.fromkeys(key.strip() for key in keys if key.strip()))
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -15,12 +19,17 @@ class Settings(BaseSettings):
 
     # Measured on 2026-12-19: 3.1-flash-lite answered in about 1 s warm; 3.5-flash-lite returned 503s.
     # Groq models, tried in order. Chosen by replaying one call through each (docs/providers.md).
+    # Numbered keys are spares: a rate-limited key rests and the next one answers (app/interview/keys.py).
     groq_api_key: str = ""
+    groq_api_key_1: str = ""
+    groq_api_key_2: str = ""
     live_models: str = "qwen/qwen3.8-27b,openai/gpt-oss-120b,openai/gpt-oss-20b"
     # For question writing and, after Gemini, the analysis: nobody is waiting on a call for these.
     writer_models: str = "openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b"
     # Optional: the last live model, and the first for the analysis.
     google_api_key: str = ""
+    google_api_key_1: str = ""
+    google_api_key_2: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"
     # For the analysis, tried in order: the newest are often busy or out of quota. Groq comes last.
     analysis_models: str = ""
@@ -51,6 +60,14 @@ class Settings(BaseSettings):
     tts_language: str = "en-IN"
     tts_speed: Literal["slow", "normal"] = "slow"
     tts_sample_rate: int = 24000
+
+    @property
+    def groq_keys(self) -> list[str]:
+        return _listed(self.groq_api_key, self.groq_api_key_1, self.groq_api_key_2)
+
+    @property
+    def google_keys(self) -> list[str]:
+        return _listed(self.google_api_key, self.google_api_key_1, self.google_api_key_2)
 
 
 settings = Settings()

@@ -21,7 +21,7 @@ class DecisionIn(BaseModel):
     note: text(1000)
 
 
-def criterion(question, findings, turns, final=True, failed=False):
+def criterion(question, findings, turns, final=True, failed=False, gaps=None):
     supported = {f["point"] for f in findings if f["result"] == "supported"}
     results = {f["result"] for f in findings}
     if "incorrect" in results and len(results) > 1:
@@ -60,10 +60,11 @@ def criterion(question, findings, turns, final=True, failed=False):
     points = []
     for index, label in enumerate(filter(None, map(str.strip, question["expectation"].splitlines())), 1):
         finding = by_point.get(index)
+        gap = (gaps or {}).get(str(index), "") if answered and final else ""
         points.append({
             "label": label,
-            "result": finding["result"] if finding else missing,
-            "reason": finding["reason"] if finding else "",
+            "result": finding["result"] if finding else ("Unresolved" if gap else missing),
+            "reason": finding["reason"] if finding else gap,
             "evidence": {"turnId": finding["turnId"], "quote": finding["quote"]} if finding else None,
         })
     return {
@@ -147,7 +148,10 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
                 findings = []  # The last answer was saved but its interpretation did not finish.
         if question.get("section"):
             findings = []
-        rated = criterion(question, findings, group, final=bool(read), failed=status == "failed")
+        rated = criterion(
+            question, findings, group, final=bool(read), failed=status == "failed",
+            gaps=(read or {}).get("gaps", {}).get(question["id"]),
+        )
         if question.get("section"):
             rated.update(
                 points=[], reasoning="Supplemental context only",
@@ -156,6 +160,7 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
         criteria.append(rated | {"note": (read or {}).get("notes", {}).get(question["id"]),
                                  "advancedQuestions": [{"turnId": t["id"], "quote": t["text"], "depth": t.get("depth", "application")}
                                                        for t in group if t.get("stretch")]})
+    covered = sum(bool(c["evidence"]) for c in criteria if not c["supplemental"])
     return {
         "id": interview_id,
         "role": row["title"],
@@ -168,7 +173,7 @@ async def read_review(interview_id: UUID, request: Request, user: CurrentUser):
         "reportStatus": status,
         "analysisModel": read.get("model") if read else None,
         "summary": (
-            f"Verified transcript evidence is available for {sum(bool(c['evidence']) for c in criteria if not c['supplemental'])} common role criteria."
+            f"Verified transcript evidence is available for {covered} common role {'criterion' if covered == 1 else 'criteria'}."
             if read else None
         ),
         "transcript": [

@@ -10,12 +10,12 @@ from app.config import settings
 KEEPALIVE_SECONDS = 300
 
 
-def live_model() -> Gemini:
+def live_model(key: str) -> Gemini:
     limits = httpx.Limits(
         max_connections=100, max_keepalive_connections=20, keepalive_expiry=KEEPALIVE_SECONDS
     )
     options = types.HttpOptions(async_client_args={"limits": limits})
-    return Gemini(model=settings.gemini_model, client_kwargs={"http_options": options, "api_key": settings.google_api_key})
+    return Gemini(model=settings.gemini_model, client_kwargs={"http_options": options, "api_key": key})
 
 
 # Ignored by other models. Short thinking keeps the reply quick enough for speech.

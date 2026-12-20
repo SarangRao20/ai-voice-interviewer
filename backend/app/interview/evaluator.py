@@ -14,15 +14,15 @@ from google.adk.sessions import InMemorySessionService
 from google.adk.tools import ToolContext
 from google.genai import types
 
-from app.interview.reading import Answer, Finding, Note, Reading, rejection
+from app.interview.reading import Answer, Finding, Note, Reading, points_of, rejection
 
 # One call to submit, and room to correct rejected ratings twice.
 MAX_MODEL_CALLS = 4
 
 TOOLS = """
 Do not reply with the JSON object. Hand the same content in by calling submit_report once, with every
-finding. If it returns rejected findings, fix each from the reason given and submit only those again; drop
-one that the candidate's words do not support. Before submitting, call flag_for_recruiter for anything a
+finding. If it returns rejected findings, fix each from the reason given and submit only those again; use unresolved with an empty quote and specific reason
+when there is no evidence. Include any missing point identified by the tool. Before submitting, call flag_for_recruiter for anything a
 person should check: an answer that looks misheard where it changes a rating, or two answers that
 contradict each other.
 """
@@ -44,6 +44,15 @@ async def evaluate(model: BaseLlm, instruction: str, transcript: str, questions:
                 rejected.append({"question": item.question, "point": item.point, "why": reason})
             else:
                 accepted.append(item)  # Keep contradictions for verified() to flag.
+        submitted = {(item.question, item.point) for item in accepted}
+        submitted.update((item["question"], item["point"]) for item in rejected)
+        for question in questions:
+            for number, _ in enumerate(points_of(question), 1):
+                if (question["id"], number) not in submitted:
+                    rejected.append({
+                        "question": question["id"], "point": number,
+                        "why": "Missing point. Submit cited evidence or unresolved with a reason.",
+                    })
         # Nothing to correct: stop here instead of paying for a closing remark.
         tool_context.actions.skip_summarization = not rejected
         return {"rejected": rejected}
