@@ -10,12 +10,15 @@ def build_script(role: Mapping) -> Script:
         duration_seconds=role["duration_minutes"] * 60,
         candidate=role.get("candidate_name") or "",
         profile=role.get("profile") or "",
+        resume_topic=next((q["topic"] for q in role["questions"] if q.get("section") and q.get("topic")), ""),
         questions=tuple(
             Question(
                 q["id"],
                 q["text"],
                 "\n".join(line.strip() for line in q["expectation"].splitlines() if line.strip()),
                 q.get("section", ""),
+                q.get("claim", ""),
+                q.get("focus", ""),
             )
             for q in role["questions"]
         ),

@@ -41,7 +41,8 @@ Every finding has all five of "question", "point", "quote", "result" and "reason
   supported: they explained it or showed how it worked.
   partial: they supplied a relevant part but left a required mechanism unexplained.
   incorrect: they stated something technically false. A vague or empty answer is NOT incorrect.
-Use only the supplied common role turns. Evidence may come from another common question.
+Use only the supplied common role turns and relevant final clarifications. A final clarification may
+correct or expand an earlier role answer. Ignore unrelated closing remarks and resume claims. Evidence may come from another common question.
 Quote complete technical terms and keep negation, conditions and qualifiers in the quote.
 For a factual question a precise short answer can fully meet the point.
 If a candidate explicitly corrects themselves, submit only the corrected position. Where claims conflict
@@ -75,7 +76,7 @@ def common_evidence(questions: list[dict], turns: list[dict]) -> tuple[list[dict
     for turn in turns:
         if turn.get("stretch"):
             eligible.discard(turn["question"])
-        if turn["question"] in eligible:
+        if turn["question"] in eligible or turn["question"] == "wrap_up":
             baseline.append(turn)
     return common, baseline
 
@@ -87,7 +88,7 @@ async def evaluate(questions: list[dict], turns: list[dict]) -> dict:
     # Short identifiers are reliably copied even when the stored ids are long or numeric.
     aliases = {q["id"]: f"q{i}" for i, q in enumerate(questions)}
     scoped_questions = [q | {"id": aliases[q["id"]]} for q in questions]
-    scoped_turns = [t | {"question": aliases[t["question"]]} for t in turns if t["question"] in aliases]
+    scoped_turns = [t | {"question": aliases.get(t["question"], "wrap_up")} for t in turns]
     reading = await _read(scoped_questions, scoped_turns)
     report = verified(reading, scoped_questions, scoped_turns)
     report["findings"] = {
@@ -111,7 +112,32 @@ def render(questions: list[dict], turns: list[dict]) -> str:
             for turn in turns
             if turn["question"] == question["id"]
         ]
+    corrections = [turn for turn in turns if turn["question"] == "wrap_up" and turn["speaker"] == "candidate"]
+    if corrections:
+        lines.append("Final clarifications about earlier role answers:")
+        lines.extend(f"[{t['id']}] <candidate>{escape(t['text'])}</candidate>" for t in corrections)
     return "\n".join(lines)
+
+
+def flag_disagreements(report: dict, questions: list[dict], checkpoint: dict) -> None:
+    """Keep the independent final judgment and surface live evidence that merits a second look."""
+    common, baseline = common_evidence(questions, checkpoint.get("turns", []))
+    eligible = {t["id"]: t for t in baseline if t["speaker"] == "candidate"}
+    for question in common:
+        key = question["id"]
+        final = {item["point"]: item["result"] for item in report["findings"].get(key, [])}
+        for live in checkpoint.get("assessments", {}).get(key, []):
+            turn = eligible.get(live.get("turnId"))
+            if not turn or turn["question"] != key or not live.get("quote") or live["quote"] not in turn["text"]:
+                continue
+            point = live["point"]
+            result = final.get(point, "unresolved")
+            if result != live["result"]:
+                notes = report.setdefault("notes", {})
+                notes[key] = (
+                    notes.get(key, "") + f" Point {point} was {live['result']} during the call and "
+                    f"{result} in the final review. Check “{live['quote'][:160]}” in context."
+                ).strip()
 
 
 def verified(reading: Reading, questions: list[dict], turns: list[dict]) -> dict:

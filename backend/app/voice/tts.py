@@ -27,7 +27,7 @@ class GnaniTts:
     Call `connect` again right away so the next reply does not pay for a new handshake.
     """
 
-    def __init__(self, api_key: str, model: str, voice: str, language: str, sample_rate: int):
+    def __init__(self, api_key: str, model: str, voice: str, language: str, sample_rate: int, *, slow: bool = False):
         self.sample_rate = sample_rate
         self._headers = {"X-API-Key-ID": api_key}
         self._request = {
@@ -36,6 +36,8 @@ class GnaniTts:
             "language": language,
             "audio_config": {"sample_rate": sample_rate, "container": "raw", "encoding": "pcm_s16le"},
         }
+        if slow and model in {"timbre-v3.0", "timbre-v2.5"}:
+            self._request["speed"] = 0.8 if model == "timbre-v3.0" else 0.9
         self._socket: ClientConnection | None = None
 
     async def connect(self) -> None:

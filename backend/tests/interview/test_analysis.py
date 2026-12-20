@@ -59,3 +59,21 @@ def test_something_said_under_another_question_still_counts():
 def test_a_rejected_rating_says_why():
     assert rejection(finding(1, "we added a limit"), QUESTIONS, TURNS).startswith("the quote is not")
     assert rejection(finding(1, "cache was never evicted"), QUESTIONS, TURNS) is None
+
+
+async def test_final_clarification_can_supply_evidence_and_disagreements_are_flagged(monkeypatch):
+    from app.interview import analysis
+
+    questions = [QUESTIONS[0] | {"text": "What broke?"}]
+    turns = [*TURNS, {"id": "t3", "speaker": "candidate", "question": "wrap_up", "text": "We added a limit."}]
+
+    async def read(scoped, transcript):
+        assert "We added a limit." in analysis.render(scoped, transcript)
+        return Reading(summary="", answers=[], findings=[finding(2, "We added a limit.", "q0")])
+
+    monkeypatch.setattr(analysis, "_read", read)
+    report = await analysis.evaluate(questions, turns)
+    live = {"point": 1, "turnId": "t2", "result": "partial", "quote": "cache was never evicted"}
+    analysis.flag_disagreements(report, questions, {"turns": turns, "assessments": {"q1": [live]}})
+    assert "partial" in report["notes"]["q1"] and "unresolved" in report["notes"]["q1"]
+    assert [entry["turnId"] for entry in report["findings"]["q1"]] == ["t3"]

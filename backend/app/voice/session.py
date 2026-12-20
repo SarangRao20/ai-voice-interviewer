@@ -365,6 +365,8 @@ class InterviewSession:
 
     def _question_id(self) -> str:
         # The introduction is kept apart, so nothing said in it can count towards a question.
+        if self._progress.wrapping_up:
+            return "wrap_up"
         if self._progress.introducing:
             return "intro"
         return self._script.questions[self._progress.question_index].id
@@ -397,16 +399,20 @@ class InterviewSession:
         return replace(self._script, answer_seconds=median(durations.values()) if durations else 0)
 
     def _earlier(self) -> tuple[str, ...]:
-        """The introduction and the last thing said on each recent question, cut short to spare the model's quota."""
+        """Rebuild bounded topic memory even after a refresh. Keep the original answer and latest detail."""
         current = self._question_id()
-        said = {
-            row["question"]: row["text"][:160]
-            for row in self._records
-            if row["speaker"] == "candidate" and row["question"] != current
-        }
-        answers = list(said.items())
-        kept = [a for a in answers if a[0] == "intro"] + [a for a in answers if a[0] != "intro"][-2:]
-        return tuple(text for _, text in kept)
+        topics = {q.id: q.text for q in self._script.questions}
+        topics["intro"] = "Introduction"
+        answers: dict[str, list[str]] = {}
+        for row in self._records:
+            key = row["question"]
+            if row["speaker"] == "candidate" and key != current and key in topics:
+                answers.setdefault(key, []).append(row["text"][:160])
+        memory = []
+        for key, replies in answers.items():
+            detail = replies[0] if len(replies) == 1 else f"{replies[0]} … {replies[-1]}"
+            memory.append(f"{topics[key][:100]} — {detail}")
+        return tuple(memory)
 
     async def _decide(self, draft: asyncio.Task[Proposal] | None = None, timing: dict | None = None) -> None:
         await self._status("thinking")
@@ -419,7 +425,7 @@ class InterviewSession:
         decided_at = self._clock()
         if proposal.evaluation_pending and rows and rows[-1]["speaker"] == "candidate":
             rows[-1]["evaluationPending"] = True
-        if proposal.assessed and not self._progress.stretched:
+        if proposal.assessed and not self._progress.stretched and not self._progress.wrapping_up:
             # A point shown earlier stays shown; a newer finding on the same point replaces it.
             found = {finding["point"]: finding for finding in self._assessments.get(question.id, [])}
             for finding in proposal.findings:
@@ -555,6 +561,7 @@ class InterviewSession:
                 "total": len(self._script.questions),
                 "text": self._progress.last_asked,
                 **({"intro": True} if self._progress.introducing else {}),
+                **({"wrapUp": True} if self._progress.wrapping_up else {}),
             }
         )
 

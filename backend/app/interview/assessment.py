@@ -135,7 +135,7 @@ def interpret(
         stretch=complete and observation.stretch,
         depth=observation.depth,
         gained=observation.gained,
-        ack="",
+        ack=_acknowledgement(observation.ack) if probe and len(observation.ack.split()) <= 8 else "",
         nervous=nervous,
     )
 

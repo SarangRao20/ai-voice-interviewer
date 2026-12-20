@@ -81,6 +81,7 @@ async def run_report(interview_id: UUID):
                     if any(t["speaker"] == "candidate" for t in turns)
                     else {"findings": {}, "intents": {}, "model": None}
                 )
+                analysis.flag_disagreements(result, row["questions"], row["checkpoint"])
         except Exception:
             log.exception("Report attempt %s failed for %s", row["report_attempts"], interview_id)
             await conn.execute(

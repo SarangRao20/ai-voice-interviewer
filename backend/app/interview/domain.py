@@ -23,6 +23,8 @@ class Question:
     expectation: str
     # Where on the resume it comes from: "experience" or "project". Empty for the role's own questions.
     section: str = ""
+    claim: str = ""
+    focus: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +43,7 @@ class Script:
     earlier: tuple[str, ...] = ()
     # Estimated time from asking a question to receiving the first answer.
     answer_seconds: float = 0
+    resume_topic: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +61,7 @@ class Progress:
     repeats_used: int = 0
     last_asked: str = ""
     introducing: bool = False
+    wrapping_up: bool = False
     # Greeted, and waiting to hear that they are ready before asking for the introduction.
     awaiting_ready: bool = False
     # Answers in a row on this question that added nothing, and whether the harder what-if was asked.

@@ -25,7 +25,7 @@ export function MicCheckStep({ microphone, camera, name, onJoin }: Props) {
         </button>
       </div>
       <div className={styles.join}>
-        <h1>Ready to join?</h1>
+        <h1>Ready for your AI interview?</h1>
         <p>
           {state === "ready"
             ? "Say a sentence. The border lights up when we hear you."
@@ -34,11 +34,11 @@ export function MicCheckStep({ microphone, camera, name, onJoin }: Props) {
               : "Your browser will ask for your microphone. Headphones give the clearest result."}
         </p>
         {state === "ready" ? (
-          <button className={styles.primary} onClick={onJoin}>Join now</button>
+          <button className={styles.primary} onClick={onJoin}>Join AI interview</button>
         ) : (
           <button className={styles.primary} disabled={state === "requesting"} onClick={start}>Allow microphone</button>
         )}
-        <small>{camera.blocked ? "The camera is blocked. Allow it from the address bar. " : ""}The camera is optional. Only you see it; it is not sent or recorded.</small>
+        <small>Your AI interviewer will transcribe your answers for the hiring team. {camera.blocked ? "The camera is blocked. Allow it from the address bar. " : ""}The camera is optional. Only you see it; it is not sent or recorded.</small>
       </div>
     </div>
   );

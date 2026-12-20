@@ -133,7 +133,8 @@ def test_warm_up_greets_then_asks_the_first_question_word_for_word(script):
 def test_they_say_they_are_ready_before_introducing_themselves(script):
     warm = replace(script, warm_up=True)
     hello = opening(warm)
-    assert hello.say.endswith("Are you ready to start?")
+    assert "AI interviewer" in hello.say
+    assert hello.say.endswith("Can you hear me clearly?")
     ready = next_move(warm, hello.progress, Proposal(action=Action.NEXT_QUESTION), EARLY)
     assert ready.say.endswith("tell me a little about yourself?") and ready.progress.introducing
     first = next_move(warm, ready.progress, Proposal(action=Action.NEXT_QUESTION), EARLY)
@@ -167,3 +168,24 @@ def test_pacing_preserves_time_for_core_and_closing_discussion(script):
     optional = PROBE.model_copy(update={"stretch": True})
     assert next_move(script, last, optional, 820).action == Action.END
     assert next_move(script, last, PROBE, 820).action == Action.PROBE
+
+
+def test_resume_opener_stays_in_unscored_intro_and_keeps_core_order(script):
+    warm = replace(script, warm_up=True, resume_topic="Campus Connect")
+    ready = opening(warm).progress
+    advance = Proposal(action=Action.NEXT_QUESTION)
+    intro = next_move(warm, ready, advance, 20)
+    assert intro.progress.introducing and "Campus Connect" in intro.say
+    first = next_move(warm, intro.progress, advance, 65)
+    assert not first.progress.introducing and first.say == script.questions[0].text
+
+
+def test_final_clarification_once_when_time_permits(script):
+    warm = replace(script, warm_up=True)
+    last = Progress(question_index=1)
+    advance = Proposal(action=Action.NEXT_QUESTION, assessed=True)
+    wrap = next_move(warm, last, advance, 400)
+    assert wrap.progress.wrapping_up
+    assert next_move(warm, wrap.progress, advance, 450).action == Action.END
+    assert next_move(warm, last, advance, 860).action == Action.END
+    assert next_move(warm, last, Proposal(action=Action.END), 400).action == Action.END

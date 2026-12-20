@@ -14,9 +14,9 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 from pydantic import ValidationError
 
-from app.interview import llm
-from app.interview.assessment import interpret
-from app.interview.domain import Action, Progress, Proposal, Script, Turn
+from app.interview import engine, llm
+from app.interview.assessment import interpret, non_answer, substantial
+from app.interview.domain import Action, Progress, Proposal, Question, Script, Turn
 from app.interview.gemini import LIVE_CONFIG
 from app.interview.prompt import INSTRUCTION, render_context
 
@@ -84,18 +84,54 @@ class InterviewAgent:
             try:
                 async with asyncio.timeout_at(deadline):
                     text = await self._run(runner, context)
-                return interpret(
-                    llm.observation(text),
-                    script.questions[progress.question_index],
-                    list(transcript),
-                    progress.introducing,
+                question = script.questions[progress.question_index]
+                observation = llm.observation(text)
+                proposal = interpret(
+                    observation, question, list(transcript), progress.introducing or progress.wrapping_up
                 )
+                if (
+                    observation.intent == "answer" and proposal.assessed and proposal.points
+                    and proposal.action is Action.NEXT_QUESTION and not progress.probes_used
+                    and transcript and substantial(transcript[-1].text) and not non_answer(transcript[-1].text)
+                    and not question.section and engine.can_probe(script, progress, remaining_seconds)
+                ):
+                    supported = {item["point"] for item in proposal.findings if item["result"] == "supported"}
+                    missing = [i for i in range(1, proposal.points + 1) if i not in supported]
+                    if missing:
+                        return await self._recover_probe(
+                            runner, context, deadline, question, transcript, proposal, missing[0]
+                        )
+                return proposal
             except (TimeoutError, ValidationError) as error:
                 log.warning("agent fallback: %s", type(error).__name__)
             except Exception:
                 log.exception("agent fallback: model call failed")
         # A provider outage must not stall a live interview: moving on is always a safe move.
         return FALLBACK
+
+    async def _recover_probe(
+        self, runner: Runner, context: str, deadline: float, question: Question,
+        transcript: Sequence[Turn], original: Proposal, point: int,
+    ) -> Proposal:
+        """One bounded ADK retry for a missing first probe. Keep the original assessment."""
+        feedback = (
+            f"Your first response left point {point} open without a usable follow-up. "
+            "Ask one simple practical question about it, anchored in exact words from the latest answer. "
+            "Do not name the expected solution. Return intent answer, probe, basis, depth and empty findings. "
+            "If there is no relevant detail to build on, leave probe empty."
+        )
+        try:
+            async with asyncio.timeout_at(min(deadline, asyncio.get_running_loop().time() + 1.2)):
+                text = await self._run(runner, context + "\n\n" + feedback)
+                revised = llm.observation(text)
+                if revised.intent != "answer":
+                    return original
+                probe = interpret(revised.model_copy(update={"findings": [], "stretch": False}), question, list(transcript))
+                if probe.action is Action.PROBE:
+                    return original.model_copy(update={"action": Action.PROBE, "probe": probe.probe, "depth": probe.depth})
+        except Exception:
+            log.info("No replacement follow-up available", exc_info=True)
+        return original
 
     async def _run(self, runner: Runner, context: str) -> str:
         session_id = uuid4().hex

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,6 +49,7 @@ class Settings(BaseSettings):
     tts_model: str = "timbre-v3.0"
     tts_voice: str = "Sunaina"
     tts_language: str = "en-IN"
+    tts_speed: Literal["slow", "normal"] = "slow"
     tts_sample_rate: int = 24000
 
 

@@ -45,7 +45,12 @@ For equivalent mechanisms, apply the same standard regardless of the named tool.
 Consider a follow-up only when intent is answer, brush_off or unsure and a useful evidence gap remains. It must sound like you listened and got
 curious, never like a checklist. The candidate should see at once why you are asking it.
 basis: exact words from the latest answer that justify the probe; empty if no probe.
-ack: normally empty. Only use a brief neutral transition when necessary; never summarize or praise the answer.
+ack: normally empty. Before a follow-up you may briefly reflect a clear detail in their words, at most
+eight words. No praise, scoring, filler, or guesses. Do not repeat the detail in both ack and probe.
+When a point is missing and probes are available, prefer a small, concrete next step over moving on.
+Quote a short continuous basis exactly. Do not supply a missing technique in the question.
+Choose a familiar situation directly related to their answer. Avoid jumping to expert scale.
+For resume discussions, build on the introduction. If the planned question was already answered, explore a different detail.
 probe: ONE short spoken question, at most 20 words, targeting missing evidence.
 - If Probe available is no, leave probe empty. If Stretch available is no, only seek missing baseline evidence.
 - When useful, connect a probe to a specific earlier example without repeating a question already answered.
@@ -59,6 +64,8 @@ probe: ONE short spoken question, at most 20 words, targeting missing evidence.
 - Read the earlier interviewer turns. If they have been asked something and couldn't answer, do NOT ask it
   again in other words. The same topic counts as the same question: after two questions about one topic,
   such as revoking access, leave it. Pick up a different thing they said, or leave probe empty.
+- If a likely transcription error changes the meaning, use unclear_audio and ask them to repeat that detail.
+  Never silently rewrite a quote. For instance, "OAuth one" in a lookup discussion may need clarification.
 - Speech recognition garbles words. Don't build a question on a phrase that makes no sense, or on a word
   that doesn't belong in this topic, such as a programming language as the way to inspect a database query:
   they most likely said something else.
@@ -77,14 +84,22 @@ def render_context(
     script: Script, progress: Progress, transcript: Sequence[Turn], remaining_seconds: float
 ) -> str:
     """The facts for one decision: the current question, its expectation and its answers so far."""
+    if progress.wrapping_up:
+        return "\n".join([
+            "Final opportunity to correct earlier answers. Identify repeat or thinking requests.",
+            "Otherwise finish. No findings or probes. The final evaluator will review corrections.",
+            *_numbered(transcript),
+        ])
     if progress.introducing:
         return "\n".join([
             f"Role: {script.role}",
+            f"Last question: {progress.last_asked}",
+            "If they cannot hear you or are not ready, use thinking. If they ask for a repeat, use repeat.",
             (
                 "Warm-up before the first question: the candidate is saying they are ready, or introducing themselves. "
                 "If they are not ready yet, the intent is thinking. "
                 "Nothing is assessed, so give no findings and no probe. Give ack: one warm sentence of at most "
-                "15 words that responds to what they said, without a question."
+                "8 words that acknowledges what they said. No question, topic transition or judgment."
             ),
             "",
             "Conversation:",
@@ -93,7 +108,19 @@ def render_context(
     question = script.questions[progress.question_index]
     probe_left = can_probe(script, progress, remaining_seconds)
     stretch_left = can_probe(script, progress, remaining_seconds, stretch=True)
+    missing = [str(i) for i, _ in enumerate(expectation_points(question.expectation), 1)
+               if progress.shown.get(str(i)) != "supported"]
+    if not probe_left:
+        direction = "Move on after assessing the answer. Respect requests to clarify or pause."
+    elif progress.dry_answers or (progress.probes_used and not progress.shown):
+        direction = "Simplify. Ask about one concrete step in their example. Avoid increasing difficulty."
+    elif missing:
+        direction = "Seek one missing mechanism using their own example before increasing difficulty."
+    else:
+        direction = "Only explore a new edge case if it adds information."
     lines = [
+        f"Next step: {direction}",
+        f"Points still open before this answer: {', '.join(missing) or 'none'}",
         f"Role: {script.role}",
         f"Question: {question.text}",
         "Expectations:",
@@ -118,6 +145,9 @@ def render_context(
         *([f"Their resume: <candidate>{escape(script.profile[:500])}</candidate>"] if script.profile else []),
         *(f"Said earlier: <candidate>{escape(said)}</candidate>" for said in script.earlier),
     ]
+    if question.section and question.claim:
+        background.append(f"Unverified resume excerpt: <candidate>{escape(question.claim)}</candidate>")
+        background.append(f"Explore through an example: <candidate>{escape(question.focus)}</candidate>")
     if background:
         lines[-1:-1] = ["About the candidate, for wording the probe only, never for findings:", *background, ""]
     return "\n".join([*lines, *_numbered(transcript)])
